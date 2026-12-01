@@ -147,6 +147,69 @@ pub unsafe extern "C" fn dwg_convert(ptr: *const u8, len: usize, failsafe: i32) 
     })
 }
 
+// ---------------------------------------------------------------------------------------------
+// Xuất DWG: đọc DXF (văn bản do web app sinh ra) rồi ghi lại thành DWG phiên bản chọn
+//   version: 1=AC1015 (2000), 2=AC1018 (2004), 3=AC1021 (2007), 4=AC1024 (2010), 5=AC1027 (2013), khác=AC1032 (2018+)
+// ---------------------------------------------------------------------------------------------
+/// Bộ đọc DXF không đổi màu âm (layer tắt) thành cờ "off" -> đọc lại từ văn bản DXF rồi đặt `flags.off` cho layer.
+fn apply_layer_off_flags(doc: &mut acadrust::CadDocument, dxf: &[u8]) {
+    let text = String::from_utf8_lossy(dxf).replace("\r\n", "\n");
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut i = 0usize;
+    let mut in_layer = false;
+    let mut name: Option<String> = None;
+    let mut off = false;
+    let mut offs: Vec<String> = Vec::new();
+    while i + 1 < lines.len() {
+        let code = lines[i].trim();
+        let val = lines[i + 1].trim_end_matches('\r').trim();
+        if code == "0" {
+            if in_layer && off { if let Some(n) = name.take() { offs.push(n); } }
+            name = None; off = false;
+            in_layer = val == "LAYER";
+        } else if in_layer {
+            if code == "2" && name.is_none() { name = Some(val.to_string()); }
+            else if code == "62" { off = val.parse::<i32>().map(|c| c < 0).unwrap_or(false); }
+        }
+        i += 2;
+    }
+    if in_layer && off { if let Some(n) = name.take() { offs.push(n); } }
+    for n in offs { if let Some(l) = doc.layers.get_mut(&n) { l.flags.off = true; } }
+}
+
+fn dxf_to_dwg_bytes(dxf: &[u8], version: i32) -> Result<(Vec<u8>, usize), String> {
+    use acadrust::types::DxfVersion;
+    let reader = acadrust::DxfReader::from_reader(Cursor::new(dxf.to_vec())).map_err(|e| format!("Lỗi đọc DXF: {e}"))?;
+    let mut doc = reader.read().map_err(|e| format!("Lỗi đọc DXF: {e}"))?;
+    apply_layer_off_flags(&mut doc, dxf);
+    doc.version = match version {
+        1 => DxfVersion::AC1015,
+        2 => DxfVersion::AC1018,
+        3 => DxfVersion::AC1021,
+        4 => DxfVersion::AC1024,
+        5 => DxfVersion::AC1027,
+        _ => DxfVersion::AC1032,
+    };
+    let count = doc.entities().count();
+    let bytes = acadrust::DwgWriter::write_to_vec(&doc).map_err(|e| format!("Lỗi ghi DWG: {e}"))?;
+    Ok((bytes, count))
+}
+
+/// # Safety
+/// `ptr..ptr+len` phải là vùng nhớ hợp lệ chứa văn bản DXF (UTF-8).
+#[no_mangle]
+pub unsafe extern "C" fn dwg_from_dxf(ptr: *const u8, len: usize, version: i32) -> i32 {
+    let bytes = std::slice::from_raw_parts(ptr, len);
+    let result = std::panic::catch_unwind(|| dxf_to_dwg_bytes(bytes, version)).unwrap_or_else(|_| Err("Bộ ghi DWG gặp lỗi nội bộ (panic).".to_string()));
+    STATE.with(|s| {
+        let mut s = s.borrow_mut();
+        match result {
+            Ok((b, n)) => { s.out = b; s.notes.clear(); s.entity_count = n; 0 }
+            Err(msg) => { s.out = msg.into_bytes(); s.notes.clear(); s.entity_count = 0; 1 }
+        }
+    })
+}
+
 #[no_mangle]
 pub extern "C" fn dwg_out_ptr() -> *const u8 { STATE.with(|s| s.borrow().out.as_ptr()) }
 #[no_mangle]
