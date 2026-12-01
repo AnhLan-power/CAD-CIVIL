@@ -127,6 +127,30 @@ Tab **Cấp thoát nước** trên ribbon.
   Chỉnh tỉ lệ X/Y, phóng to, nền trắng để in, xuất **SVG / PNG**.
 - Giới hạn hiện tại: mỗi tuyến là 1 đường (chưa phân nhánh); chưa tính thuỷ lực (lưu lượng, vận tốc); chưa xuất trắc dọc ra DXF/DWG.
 
+## Cập nhật thoát nước: Surface, hố ga, lắng cặn, trắc dọc lên bản vẽ
+
+- **Surface tự nhiên / thiết kế** (`js/24-surface-registry.js`): Surface tạo từ điểm cao độ được đăng ký là *Surface tự nhiên*.
+  Sau khi thiết kế Corridor, bấm **Tạo Surface thiết kế từ Corridor** trong bảng Surface (chọn sẵn Corridor nào thì chỉ dùng Corridor đó, không thì dùng tất cả):
+  mặt trên của Corridor (cao độ thật) thành *Surface thiết kế*. Trong hộp thiết lập tuyến và bảng quản lý, chọn **Surface tự nhiên** (cao độ tự nhiên) và
+  **Surface thiết kế** (nền hoàn thiện / đỉnh ga / via hè). Điểm nằm ngoài Surface thiết kế tự dùng tự nhiên + chênh lệch.
+  Nếu Corridor tạo từ phiên bản cũ, hãy Rebuild Corridor một lần để lưu mặt thiết kế.
+- **Kích thước hố ga**: rộng × dài (hoặc Ø nếu tròn), đặt chung cho tuyến và ghi đè riêng từng hố ga; ký hiệu trên mặt bằng và bề rộng hố ga trên trắc dọc theo kích thước thật.
+- **Lắng cặn**: *Hố lắng cặn* dưới đáy cống thấp nhất của hố ga (đáy ga = đáy cống − hố lắng cặn; chung cho tuyến, ghi đè từng hố ga) và *Lớp cặn* trong từng đoạn cống
+  (vẽ trên trắc dọc, có chú giải). Trắc dọc có thêm hàng "Chiều sâu lắng cặn".
+- **Đưa trắc dọc lên bản vẽ**: nút **📌 Đưa lên bản vẽ** (bảng trắc dọc hoặc bảng quản lý), click điểm góc trên-trái. Trắc dọc thành các đối tượng CAD thật (đường, đa tuyến, chữ có màu) trên
+  layer `TRAC_DOC`, `TRAC_DOC_NET_DUT`, `TRAC_DOC_CHU`, theo tỉ lệ bản vẽ hiện tại (chữ 2.5 mm giấy), chọn/dời/xoá được và Undo một lần.
+
+## Lưu / xuất DXF và DWG (`js/25-save-export.js`)
+
+- **Ctrl+S**, hoặc nút **Lưu DXF / Lưu DWG** ở tab Home → nhóm Files. Hộp thoại cho chọn nội dung: đối tượng đã vẽ/chuyển đổi, bản vẽ nhập (phần còn lại) + chữ,
+  mạng lưới cấp thoát nước (mặt bằng), Surface (3DFACE), Corridor (3DFACE).
+- **DXF** (AutoCAD 2013+, UTF-8): lưu layer (màu ACI + RGB, kiểu nét kèm định nghĩa, độ dày nét, khoá/đóng băng/tắt, in), LINE, LWPOLYLINE, CIRCLE, TEXT/MTEXT (có màu, góc quay), POINT,
+  Alignment (đa tuyến), 3DFACE, SOLID. Toạ độ trả về hệ toạ độ của bản vẽ gốc. File đã kiểm tra bằng thư viện `ezdxf` (không có lỗi cấu trúc) và mở lại được trong app.
+- **DWG** (thử nghiệm): ghi từ chính DXF bằng bộ ghi WebAssembly (`wasm/dwg_bridge.wasm`, chọn phiên bản 2000–2018+). Đã kiểm tra đọc lại đầy đủ đối tượng/layer/chữ,
+  **nhưng chưa kiểm tra bằng AutoCAD** — nếu AutoCAD báo lỗi hãy dùng DXF.
+- Giới hạn: cung/ellipse/spline nhập từ file được lưu dạng đa tuyến xấp xỉ; mặt tô HATCH chỉ lưu đường biên; màu RGB của **layer** khi lưu DWG bị đổi về màu ACI gần nhất
+  (DXF giữ nguyên; màu riêng của từng đối tượng vẫn giữ RGB cả ở DWG); độ trong suốt/mô tả layer chưa lưu ra file; kích thước (Dimension), Block không có.
+
 ## Giấy phép
 
 Thư viện `acadrust` (https://github.com/hakanaktt/acadrust) dùng giấy phép **MPL-2.0**. File `.wasm` có chứa thư viện này;

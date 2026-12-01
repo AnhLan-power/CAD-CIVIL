@@ -164,6 +164,8 @@
                         <span class="ic">📂</span>Mở File DWG/DXF
                         <input type="file" id="fileInput" accept=".dxf,.dwg" style="display: none;" />
                     </label>
+                    <button class="tool-btn" onclick="expOpenDialog('dxf')" title="Lưu bản vẽ thành DXF (Ctrl+S)"><span class="ic">💾</span>Lưu<br>DXF</button>
+                    <button class="tool-btn" onclick="expOpenDialog('dwg')" title="Lưu bản vẽ thành DWG (thử nghiệm)"><span class="ic">💾</span>Lưu<br>DWG</button>
                 </div>
                 <div class="group-title">Files</div>
             </div>
@@ -281,6 +283,8 @@
             <label style="display: flex; align-items: center; gap: 6px; margin-bottom: 8px; cursor: pointer;">
                 <input type="checkbox" id="surface-show-contours" checked onchange="applySurfaceDisplayOptions()" /> Hiện đường đồng mức (Contours)
             </label>
+            <div id="surface-registry-list" style="margin: 8px 0; line-height: 1.6; font-size: 12px;"></div>
+            <button class="tool-btn" style="min-width: auto; width: 100%; flex-direction: row; gap: 6px; margin-bottom: 8px; background: #1f4d2e;" onclick="srfCreateDesignFromCorridors()" title="Gộp mặt trên của các Corridor thành Surface thiết kế (cao độ thật) để gắn cho mạng lưới cấp thoát nước">🛣 Tạo Surface thiết kế từ Corridor</button>
             <button class="tool-btn" style="min-width: auto; width: 100%; flex-direction: row; gap: 6px; background: #5a2a2a;" onclick="removeSurface(); renderSurfacePanel();">🗑 Xoá Surface</button>
         </div>
     </div>
@@ -501,5 +505,7 @@
     <script src="js/21-pipe-network.js"></script>
     <script src="js/22-pipe-tools.js"></script>
     <script src="js/23-pipe-profile.js"></script>
+    <script src="js/24-surface-registry.js"></script>
+    <script src="js/25-save-export.js"></script>
 </body>
 </html>
