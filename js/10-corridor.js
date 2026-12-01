@@ -215,6 +215,20 @@
                     color: pt.color
                 }))
             );
+            // Mặt thiết kế (x, y, cao độ THẬT — không phóng đại) để tạo "Surface thiết kế" (js/24-surface-registry.js)
+            {
+                const dt = [];
+                for (let i = 0; i < sectionDataList.length - 1; i++) {
+                    if (skipConnection(i)) continue;
+                    const A = sectionDataList[i].fullTemplate, B = sectionDataList[i + 1].fullTemplate, sa = stations[i], sb = stations[i + 1];
+                    const P = (st, pt) => [st.pos.x - st.dir.y * pt.offset, st.pos.y + st.dir.x * pt.offset, pt.elev];
+                    for (let j = 0; j < A.length - 1 && j < B.length - 1; j++) {
+                        const p1 = P(sa, A[j]), p2 = P(sa, A[j + 1]), p3 = P(sb, B[j + 1]), p4 = P(sb, B[j]);
+                        dt.push(...p1, ...p2, ...p3, ...p1, ...p3, ...p4);
+                    }
+                }
+                group.userData.designTris = Float32Array.from(dt);
+            }
             const topGeo = buildStripGeometry(topRows, pickSegmentColor, skipConnection);
             const topMesh = new THREE.Mesh(topGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }));
             topMesh.userData.isCorridorMesh = true;
@@ -356,6 +370,7 @@
             while (entity.object.children.length) entity.object.remove(entity.object.children[0]);
             result.group.children.slice().forEach(child => entity.object.add(child));
             entity.object.userData.boundaryPts = result.group.userData.boundaryPts;
+            entity.object.userData.designTris = result.group.userData.designTris;
             entity.object.userData.corridorInfo = result.group.userData.corridorInfo;
 
             rebuildSnapCandidates();

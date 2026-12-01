@@ -81,6 +81,31 @@ const DwgWasm = (function () {
         }
     }
 
-    return { setSource, convert, decodeTextEscapes };
+    /**
+     * Ghi DXF (văn bản) thành DWG.
+     * @param {string} dxfText nội dung DXF (UTF-8)
+     * @param {number} [version] 1=2000, 2=2004, 3=2007, 4=2010, 5=2013, 6=2018+ (mặc định 6)
+     * @returns {Promise<{bytes: Uint8Array, entityCount: number}>}
+     */
+    async function fromDxf(dxfText, version) {
+        const module = await loadModule();
+        const instance = await WebAssembly.instantiate(module, {});
+        const ex = instance.exports;
+        if (!ex.dwg_from_dxf) throw new Error('Bản wasm/dwg_bridge.wasm hiện tại chưa có bộ ghi DWG — hãy dùng bản mới.');
+        const bytes = new TextEncoder().encode(dxfText);
+        try {
+            const ptr = ex.dwg_alloc(bytes.length);
+            new Uint8Array(ex.memory.buffer, ptr, bytes.length).set(bytes);
+            const status = ex.dwg_from_dxf(ptr, bytes.length, version || 6);
+            const out = new Uint8Array(ex.memory.buffer, ex.dwg_out_ptr(), ex.dwg_out_len()).slice(); // sao chép ra khỏi bộ nhớ wasm
+            if (status !== 0) throw new Error(new TextDecoder('utf-8').decode(out));
+            return { bytes: out, entityCount: ex.dwg_entity_count() };
+        } catch (e) {
+            if (typeof WebAssembly.RuntimeError === 'function' && e instanceof WebAssembly.RuntimeError) throw new Error('Bộ ghi DWG bị dừng đột ngột khi xử lý bản vẽ này. Hãy lưu DXF.');
+            throw e;
+        }
+    }
+
+    return { setSource, convert, fromDxf, decodeTextEscapes };
 })();
 if (typeof module !== 'undefined' && module.exports) module.exports = DwgWasm; // để test bằng Node

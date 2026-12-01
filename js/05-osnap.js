@@ -518,7 +518,7 @@
         // --- Text (Sprite luôn quay mặt về camera, dùng canvas 2D để vẽ chữ rồi map làm texture) ---
         // Vẽ chữ (nhiều dòng, ngăn cách bằng '\n') lên canvas — dùng chung cho tạo mới và cập nhật nội dung
         const TEXT_FONT_PX = 64, TEXT_PAD_PX = 12, TEXT_CAP_PX = 46; // CAP: chiều cao chữ hoa ước lượng (px) trên canvas
-        function drawTextCanvas(text) {
+        function drawTextCanvas(text, color) {
             const lineH = Math.round(TEXT_FONT_PX * 1.25);
             const lines = String(text).split('\n');
             const canvasEl = document.createElement('canvas');
@@ -529,17 +529,17 @@
             canvasEl.width = w + TEXT_PAD_PX * 2;
             canvasEl.height = (lines.length - 1) * lineH + TEXT_FONT_PX + TEXT_PAD_PX * 2;
             ctx.font = `${TEXT_FONT_PX}px Consolas, monospace`;
-            ctx.fillStyle = '#7fffd4';
+            ctx.fillStyle = color || '#7fffd4';
             ctx.textBaseline = 'top';
             lines.forEach((l, i) => ctx.fillText(l, TEXT_PAD_PX, TEXT_PAD_PX + i * lineH));
             return canvasEl;
         }
 
         // worldHeight = chiều cao (đơn vị bản vẽ) của sprite MỘT dòng; chữ nhiều dòng cao hơn tương ứng
-        function createTextSprite(text, worldPos, worldHeight) {
-            const canvasEl = drawTextCanvas(text);
+        function createTextSprite(text, worldPos, worldHeight, color) {
+            const canvasEl = drawTextCanvas(text, color);
             const texture = new THREE.CanvasTexture(canvasEl);
-            const material = new THREE.SpriteMaterial({ map: texture, color: currentDrawColor, transparent: true, depthTest: false });
+            const material = new THREE.SpriteMaterial({ map: texture, color: color ? 0xffffff : currentDrawColor, transparent: true, depthTest: false });
             const sprite = new THREE.Sprite(material);
             if (worldHeight === undefined) {
                 const dist = camera.position.distanceTo(controls.target) || 1000;
@@ -550,6 +550,7 @@
             sprite.position.copy(worldPos);
             sprite.userData.text = text;
             sprite.userData.worldPerPx = per;
+            if (color) sprite.userData.textColor = color;
             return sprite;
         }
 

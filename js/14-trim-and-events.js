@@ -459,7 +459,7 @@
         function updateTextSpriteContent(sprite, newText) {
             const img = sprite.material.map && sprite.material.map.image;
             const per = sprite.userData.worldPerPx || (sprite.scale.y / ((img && img.height) || (TEXT_FONT_PX + TEXT_PAD_PX * 2)));
-            const canvasEl = drawTextCanvas(newText);
+            const canvasEl = drawTextCanvas(newText, sprite.userData.textColor);
             if (sprite.material.map) sprite.material.map.dispose();
             sprite.material.map = new THREE.CanvasTexture(canvasEl);
             sprite.material.needsUpdate = true;

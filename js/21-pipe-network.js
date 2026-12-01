@@ -48,7 +48,10 @@ function pnNewNet(kind, opts) {
         params: Object.assign({
             prefix: kind === 'drain' ? `GT${idx}.` : `T${idx}-`,
             dn: kind === 'drain' ? 225 : 110, slope: 0.5, material: kind === 'drain' ? 'BTCT' : 'HDPE',
-            minCover: 0.7, startInvert: null, drop: 0, depth: 0.8, baseGround: 0, finishOffset: 0
+            minCover: 0.7, startInvert: null, drop: 0, depth: 0.8, baseGround: 0, finishOffset: 0,
+            natSurface: '', finSurface: '',          // tên Surface tự nhiên / thiết kế gắn cho tuyến ('' = tự động / không dùng)
+            mhW: 1.0, mhL: 1.0, mhShape: 'square',   // kích thước hố ga (m): rộng × dài (hoặc Ø = rộng nếu tròn)
+            sump: 0                                   // chiều sâu lắng cặn dưới đáy cống thấp nhất của hố ga (m)
         }, opts.params || {})
     };
     pipeNets.push(net);
@@ -56,10 +59,10 @@ function pnNewNet(kind, opts) {
 }
 function pnNewNode(net, x, y, extra) {
     return Object.assign({ id: pnIdCounter++, name: '', x, y, kind: net.kind === 'drain' ? 'manhole' : 'node', fitting: null, label: '', dn2: null,
-        natural: null, finished: null, depth: null, invert: null, drop: 0, custom: false, off: null }, extra || {});
+        natural: null, finished: null, depth: null, invert: null, drop: 0, custom: false, off: null, sump: null, mhW: null, mhL: null }, extra || {});
 }
 function pnNewPipe(net, src) {
-    return { dn: src ? src.dn : net.params.dn, slope: src ? src.slope : net.params.slope, material: src ? src.material : net.params.material };
+    return { dn: src ? src.dn : net.params.dn, slope: src ? src.slope : net.params.slope, material: src ? src.material : net.params.material, silt: src ? (src.silt || 0) : 0 };
 }
 /** Đặt lại tên theo thứ tự tuyến (trừ tên đã được người dùng tự đặt). */
 function pnRenumber(net) {
@@ -97,6 +100,19 @@ function pnDeleteNet(net) {
 // ------------------------------------------------------------------------------------------
 // 2) Tính toán cao độ
 // ------------------------------------------------------------------------------------------
+/** Cao độ tự nhiên tại (x,y): Surface đã gắn cho tuyến, hoặc Surface tự nhiên đầu tiên, hoặc Surface hiện hành. */
+function pnNaturalZ(P, x, y) {
+    if (typeof srfByName === 'function') {
+        const s = P.natSurface ? srfByName(P.natSurface) : (surfaceRegistry.find(q => q.kind === 'natural') || null);
+        if (s) return srfSample(s, x, y);
+    }
+    return pnSurfaceZ(x, y);
+}
+/** Cao độ thiết kế (nền hoàn thiện) tại (x,y) từ Surface thiết kế đã gắn; null nếu chưa gắn hoặc ngoài phạm vi. */
+function pnDesignZ(P, x, y) {
+    if (typeof srfByName !== 'function' || !P.finSurface) return null;
+    return srfSample(srfByName(P.finSurface), x, y);
+}
 function pnSurfaceZ(x, y) {
     try { return (typeof sampleSurfaceElevationAt === 'function') ? sampleSurfaceElevationAt(x, y) : null; } catch (e) { return null; }
 }
@@ -108,9 +124,10 @@ function pnCompute(net) {
     let st = 0;
     nodes.forEach((n, i) => {
         if (i > 0) st += pnHyp(nodes[i - 1], n);
-        let nat = n.natural !== null && n.natural !== undefined ? n.natural : pnSurfaceZ(n.x, n.y);
+        let nat = n.natural !== null && n.natural !== undefined ? n.natural : pnNaturalZ(P, n.x, n.y);
         if (nat === undefined) nat = null;
-        let fin = n.finished !== null && n.finished !== undefined ? n.finished : (nat !== null ? nat + (P.finishOffset || 0) : null);
+        let fin = n.finished !== null && n.finished !== undefined ? n.finished : null;
+        if (fin === null) { const dz = pnDesignZ(P, n.x, n.y); fin = dz !== null ? dz : (nat !== null ? nat + (P.finishOffset || 0) : null); }
         const missing = fin === null || fin === undefined;
         // góc quay mặt bằng: góc trong giữa 2 đoạn (180° = thẳng)
         let ang = 180;
@@ -142,7 +159,7 @@ function pnCompute(net) {
             const len = pnHyp(nodes[i], nodes[i + 1]), D = p.dn / 1000;
             const invA = inv, invB = inv - len * p.slope / 100;
             const cA = calc.nodes[i].fin - (invA + D), cB = calc.nodes[i + 1].fin - (invB + D);
-            calc.pipes[i] = { len, invA, invB, crownA: invA + D, crownB: invB + D, cover: Math.min(cA, cB) };
+            calc.pipes[i] = { len, invA, invB, crownA: invA + D, crownB: invB + D, cover: Math.min(cA, cB), silt: p.silt || 0 };
             if (calc.pipes[i].cover < P.minCover - 1e-9) calc.warn.push(`Đoạn ${i + 1}: phủ ${calc.pipes[i].cover.toFixed(2)} m < ${P.minCover} m`);
             inv = invB - (nodes[i + 1].drop || 0);
         });
@@ -151,8 +168,11 @@ function pnCompute(net) {
             c.invIn = i > 0 ? calc.pipes[i - 1].invB : null;  c.crownIn = i > 0 ? calc.pipes[i - 1].crownB : null;
             c.invOut = i < pipes.length ? calc.pipes[i].invA : null; c.crownOut = i < pipes.length ? calc.pipes[i].crownA : null;
             c.top = c.fin;
-            c.bottom = Math.min(...[c.invIn, c.invOut].filter(v => v !== null)) - (n.sump || 0);
+            c.sump = n.sump !== null && n.sump !== undefined ? n.sump : (P.sump || 0);
+            c.bottom = Math.min(...[c.invIn, c.invOut].filter(v => v !== null)) - c.sump; // đáy ga = đáy cống thấp nhất − hố lắng cặn
             c.height = c.top - c.bottom;
+            c.mhW = n.mhW !== null && n.mhW !== undefined ? n.mhW : (P.mhW || 1);
+            c.mhL = n.mhL !== null && n.mhL !== undefined ? n.mhL : (P.mhL || P.mhW || 1);
         });
     } else {
         nodes.forEach((n, i) => {
@@ -173,6 +193,7 @@ function pnCompute(net) {
 // ------------------------------------------------------------------------------------------
 // 3) Đồ hoạ mặt bằng
 // ------------------------------------------------------------------------------------------
+let pnCurLayer = 'MANG_LUOI';   // layer khi xuất DXF cho đồ hoạ đang dựng (THOAT_NUOC / CAP_NUOC)
 const pnTextH = () => 2.5 * PN.scale / 1000;       // chiều cao chữ (m) tại tỉ lệ vẽ hiện tại
 const pnCss = c => '#' + (c & 0xffffff).toString(16).padStart(6, '0');
 
@@ -192,7 +213,7 @@ function pnLabel(text, x, y, h, color, rot, cx, cy) {
     sp.position.set(x, y, 0.05);
     sp.material.rotation = rot || 0;
     sp.renderOrder = 30;
-    sp.userData.pn = true;
+    sp.userData = { pn: true, pnText: text, pnColor: color, pnH: h, pnRot: rot || 0, pnCx: cx === undefined ? 0.5 : cx, pnCy: cy === undefined ? 0.5 : cy, pnLayer: pnCurLayer };
     return sp;
 }
 function pnQuad(ax, ay, bx, by, w, color, z) {
@@ -202,12 +223,14 @@ function pnQuad(ax, ay, bx, by, w, color, z) {
     g.setIndex([0, 1, 2, 0, 2, 3]);
     const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, depthTest: false }));
     m.renderOrder = 10;
+    m.userData = { pnQuad: true, pnColor: color, pnLayer: pnCurLayer };
     return m;
 }
 function pnLine(pts, color, closed, z) {
     const g = new THREE.BufferGeometry().setFromPoints(pts.map(p => new THREE.Vector3(p[0], p[1], z === undefined ? 0.04 : z)));
     const l = closed ? new THREE.LineLoop(g, new THREE.LineBasicMaterial({ color, depthTest: false })) : new THREE.Line(g, new THREE.LineBasicMaterial({ color, depthTest: false }));
     l.renderOrder = 20;
+    l.userData = { pnColor: color, pnLayer: pnCurLayer };
     return l;
 }
 const pnCircle = (cx, cy, r, n) => { const pts = []; for (let i = 0; i < (n || 40); i++) { const a = i / (n || 40) * Math.PI * 2; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); } return pts; };
@@ -217,6 +240,7 @@ const pnRound2 = v => Math.round(v * 100 + (v >= 0 ? 1e-6 : -1e-6)) / 100;
 const pnFmt = v => (v === null || v === undefined || isNaN(v)) ? '-' : pnRound2(v).toFixed(2);
 
 function pnDrawDrain(net) {
+    pnCurLayer = 'THOAT_NUOC';
     const h = pnTextH(), s = h * 0.8, rc = h * 1.5, W = h * 0.18;
     const calc = net.calc, nodes = net.nodes;
     // cống: dải rộng + nhãn + mũi tên dòng chảy
@@ -235,13 +259,27 @@ function pnDrawDrain(net) {
     nodes.forEach((n, i) => {
         const c = calc.nodes[i], sel = pnSel && pnSel.net === net && pnSel.type === 'node' && pnSel.index === i;
         const col = sel ? 0xffff00 : 0x3b8bff;
-        pnGroup.add(pnLine([[n.x - s / 2, n.y - s / 2], [n.x + s / 2, n.y - s / 2], [n.x + s / 2, n.y + s / 2], [n.x - s / 2, n.y + s / 2]], col, true));
-        pnGroup.add(pnLine([[n.x - s / 2, n.y - s / 2], [n.x + s / 2, n.y + s / 2]], 0xff3333));
-        pnGroup.add(pnLine([[n.x - s / 2, n.y + s / 2], [n.x + s / 2, n.y - s / 2]], 0xff3333));
+        // ký hiệu hố ga theo kích thước thật: vuông/chữ nhật (dài theo tuyến × rộng) hoặc tròn Ø, có dấu X
+        {
+            const pa0 = nodes[Math.max(0, i - 1)], pb0 = nodes[Math.min(nodes.length - 1, i + 1)];
+            const a0 = Math.atan2(pb0.y - pa0.y, pb0.x - pa0.x), u = [Math.cos(a0), Math.sin(a0)], nn = [-u[1], u[0]];
+            const L = c.mhL, Wd = c.mhW;
+            if ((net.params.mhShape || 'square') === 'round') {
+                pnGroup.add(pnLine(pnCircle(n.x, n.y, Wd / 2, 32), col, true));
+                pnGroup.add(pnLine([[n.x - Wd / 2 * 0.7, n.y - Wd / 2 * 0.7], [n.x + Wd / 2 * 0.7, n.y + Wd / 2 * 0.7]], 0xff3333));
+                pnGroup.add(pnLine([[n.x - Wd / 2 * 0.7, n.y + Wd / 2 * 0.7], [n.x + Wd / 2 * 0.7, n.y - Wd / 2 * 0.7]], 0xff3333));
+            } else {
+                const P4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([q, r]) => [n.x + u[0] * q * L / 2 + nn[0] * r * Wd / 2, n.y + u[1] * q * L / 2 + nn[1] * r * Wd / 2]);
+                pnGroup.add(pnLine(P4, col, true));
+                pnGroup.add(pnLine([P4[0], P4[2]], 0xff3333));
+                pnGroup.add(pnLine([P4[1], P4[3]], 0xff3333));
+            }
+        }
         // hướng chú thích: vuông góc tuyến
         const pa = nodes[Math.max(0, i - 1)], pb = nodes[Math.min(nodes.length - 1, i + 1)];
         const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
-        const off = n.off || { dx: -Math.sin(ang) * rc * 2.6, dy: Math.cos(ang) * rc * 2.6 };
+        const dist = Math.max(rc * 2.6, Math.max(c.mhW, c.mhL) / 2 + rc * 1.6);
+        const off = n.off || { dx: -Math.sin(ang) * dist, dy: Math.cos(ang) * dist };
         const cx = n.x + off.dx, cy = n.y + off.dy;
         pnGroup.add(pnLine([[n.x, n.y], [cx - off.dx / Math.hypot(off.dx, off.dy) * rc, cy - off.dy / Math.hypot(off.dx, off.dy) * rc]], 0x3b8bff));
         pnGroup.add(pnLine(pnCircle(cx, cy, rc), sel ? 0xffff00 : 0x3b8bff, true));
@@ -271,6 +309,7 @@ function pnWaterColor(dn) {
     return dn >= 100 ? 0xff00ff : (dn >= 63 ? 0x00ff00 : 0x00ffff);
 }
 function pnDrawWater(net) {
+    pnCurLayer = 'CAP_NUOC';
     const h = pnTextH(), s = h * 0.7, W = h * 0.16;
     const nodes = net.nodes, calc = net.calc;
     net.pipes.forEach((p, i) => {

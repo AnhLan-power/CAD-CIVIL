@@ -11,20 +11,20 @@
 let pnProfileNet = null;
 const pnProfOpts = { sx: 1000, sy: 200, zoom: 8, white: false };
 const PNP_THEMES = {
-    dark:  { bg: '#1c2530', text: '#e8eef5', grid: '#19d419', yellow: '#ffe74c', red: '#ff4545', cyan: '#31c5ff', green: '#55ff6a', gray: '#8a96a3', blue: '#4aa3ff', pipeFill: 'rgba(255,231,76,0.12)' },
-    light: { bg: '#ffffff', text: '#111111', grid: '#0a8a0a', yellow: '#8a6d00', red: '#c62828', cyan: '#0277bd', green: '#1b7f2a', gray: '#777777', blue: '#1155cc', pipeFill: 'rgba(138,109,0,0.10)' }
+    dark:  { bg: '#1c2530', text: '#e8eef5', grid: '#19d419', yellow: '#ffe74c', red: '#ff4545', cyan: '#31c5ff', green: '#55ff6a', gray: '#8a96a3', blue: '#4aa3ff', pipeFill: 'rgba(255,231,76,0.12)', silt: '#a9744a' },
+    light: { bg: '#ffffff', text: '#111111', grid: '#0a8a0a', yellow: '#8a6d00', red: '#c62828', cyan: '#0277bd', green: '#1b7f2a', gray: '#777777', blue: '#1155cc', pipeFill: 'rgba(138,109,0,0.10)', silt: '#8d5a2b' }
 };
 const pnXml = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const pnF2 = v => (v === null || v === undefined || isNaN(v)) ? '-' : pnRound2(v).toFixed(2);
 function pnDegMin(deg) { const d = Math.floor(deg + 1e-9), m = Math.round((deg - d) * 60); return m === 60 ? `${d + 1}d00'` : `${d}d${String(m).padStart(2, '0')}'`; }
 
-/** Dựng SVG trắc dọc của 1 tuyến. Trả về { svg, width, height }. */
-function pnProfileSVG(net, o) {
+/** Dựng trắc dọc của 1 tuyến thành danh sách đối tượng vẽ (toạ độ pixel, y hướng xuống). Trả về { prims, width, height, theme }. */
+function pnProfilePrims(net, o) {
     const th = PNP_THEMES[o.white ? 'light' : 'dark'];
     const calc = pnCompute(net), nodes = net.nodes, pipes = net.pipes, N = nodes.length, drain = net.kind === 'drain';
     const mm = o.zoom, ppmX = mm * 1000 / o.sx, ppmY = mm * 1000 / o.sy;
     const L0 = 230, padL = 70, padR = 70, x0 = L0 + padL;
-    const dataW = Math.max(200, calc.total * ppmX);
+    const dataW = Math.max(700, calc.total * ppmX);   // tối thiểu 700 px để khung tiêu đề và chú giải không đè nhau khi tuyến ngắn
     const W = x0 + dataW + padR;
     const xs = calc.nodes.map(c => x0 + c.station * ppmX);
     // ---- khoảng cao độ ----
@@ -36,13 +36,12 @@ function pnProfileSVG(net, o) {
     const titleH = 86, chartTop = titleH, chartH = (aMax - aMin) * ppmY, chartBot = chartTop + chartH;
     const yOf = z => chartTop + (aMax - z) * ppmY;
     const out = [];
-    const T = (x, y, txt, p) => {
-        p = p || {};
-        out.push(`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" fill="${p.fill || th.text}" font-size="${p.size || 12}" text-anchor="${p.anchor || 'middle'}"${p.weight ? ` font-weight="${p.weight}"` : ''}${p.rot !== undefined ? ` transform="rotate(${p.rot} ${x.toFixed(1)} ${y.toFixed(1)})"` : ''} dominant-baseline="${p.base || 'central'}">${pnXml(txt)}</text>`);
-    };
-    const Ln = (x1, y1, x2, y2, c, w, dash) => out.push(`<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="${c}" stroke-width="${w || 1}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`);
-    const Rc = (x, y, w, h, stroke, fill, sw, rx) => out.push(`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${h.toFixed(1)}" fill="${fill || 'none'}" stroke="${stroke || 'none'}" stroke-width="${sw || 1}"${rx ? ` rx="${rx}"` : ''}/>`);
-    const Pl = (pts, c, w, dash, fill) => out.push(`<polyline points="${pts.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ')}" fill="${fill || 'none'}" stroke="${c}" stroke-width="${w || 1}"${dash ? ` stroke-dasharray="${dash}"` : ''}/>`);
+    const T = (x, y, txt, p) => { p = p || {}; out.push({ t: 'text', x, y, txt, size: p.size || 12, c: p.fill || th.text, anchor: p.anchor || 'middle', rot: p.rot, weight: p.weight }); };
+    const Ln = (x1, y1, x2, y2, c, w, dash) => out.push({ t: 'line', x1, y1, x2, y2, c, w: w || 1, dash });
+    const Rc = (x, y, w, h, stroke, fill, sw, rx) => out.push({ t: 'rect', x, y, w, h, c: stroke, fill, sw: sw || 1, rx });
+    const Pl = (pts, c, w, dash, fill) => out.push({ t: 'poly', pts, c, w: w || 1, dash, fill });
+    const Ci = (cx, cy, r, fill) => out.push({ t: 'circle', cx, cy, r, fill });
+    const Pg = (pts, fill) => out.push({ t: 'polygon', pts, fill });
 
     // ---- tiêu đề ----
     const midX = x0 + dataW / 2;
@@ -70,18 +69,21 @@ function pnProfileSVG(net, o) {
     if (drain) {
         if (natPts.length > 1) Pl(natPts, th.green, 1.5, '6 4');
         Pl(finPts, th.red, 1.8);
-        // cống: 2 đường (đỉnh/đáy) + nền mờ
-        const mhw = 14;
+        // cống: 2 đường (đỉnh/đáy) + nền mờ + lớp cặn; hố ga rộng theo kích thước thật (tối thiểu 10 px)
+        const mhw = calc.nodes.map(c => Math.max(10, c.mhL * ppmX));
+        let hasSilt = false;
         pipes.forEach((p, i) => {
-            const c = calc.pipes[i], xa = xs[i] + mhw / 2, xb = xs[i + 1] - mhw / 2;
+            const c = calc.pipes[i], xa = xs[i] + mhw[i] / 2, xb = xs[i + 1] - mhw[i + 1] / 2;
             const ya1 = yOf(c.crownA), yb1 = yOf(c.crownB), ya2 = yOf(c.invA), yb2 = yOf(c.invB);
-            out.push(`<polygon points="${xa},${ya1} ${xb},${yb1} ${xb},${yb2} ${xa},${ya2}" fill="${th.pipeFill}" stroke="none"/>`);
+            Pg([[xa, ya1], [xb, yb1], [xb, yb2], [xa, ya2]], th.pipeFill);
+            if (c.silt > 0) { hasSilt = true; Pg([[xa, ya2], [xb, yb2], [xb, yOf(c.invB + c.silt)], [xa, yOf(c.invA + c.silt)]], th.silt); }
             Ln(xa, ya1, xb, yb1, th.yellow, 1.4); Ln(xa, ya2, xb, yb2, th.green, 1.4);
         });
         calc.nodes.forEach((c, i) => {
-            Rc(xs[i] - mhw / 2, yOf(c.top), mhw, Math.max(2, yOf(c.bottom) - yOf(c.top)), th.cyan, 'none', 1.6);
-            out.push(`<circle cx="${xs[i].toFixed(1)}" cy="${yOf(c.top).toFixed(1)}" r="2.5" fill="${th.red}"/>`);
+            Rc(xs[i] - mhw[i] / 2, yOf(c.top), mhw[i], Math.max(2, yOf(c.bottom) - yOf(c.top)), th.cyan, 'none', 1.6);
+            Ci(xs[i], yOf(c.top), 2.5, th.red);
         });
+        if (hasSilt) legend.push([th.silt, 'Lớp cặn trong cống']);
         legend.push([th.yellow, 'Đường đỉnh cống'], [th.green, 'Đường đáy cống'], [th.red, 'Mặt đất hoàn thiện'], [th.green, 'Mặt đất tự nhiên (nét đứt)']);
     } else {
         if (natPts.length > 1) Pl(natPts, th.green, 1.5, '6 4');
@@ -91,7 +93,7 @@ function pnProfileSVG(net, o) {
         let k = 0;
         nodes.forEach((n, i) => {
             const c = calc.nodes[i], yTop = yOf(c.fin);
-            out.push(`<circle cx="${xs[i].toFixed(1)}" cy="${yOf(c.inv).toFixed(1)}" r="3" fill="${th.red}"/>`);
+            Ci(xs[i], yOf(c.inv), 3, th.red);
             if (n.kind === 'fitting' && n.fitting) {
                 const dn = (pipes[Math.min(i, pipes.length - 1)] || {}).dn || net.params.dn, d2 = n.dn2 || dn;
                 const text = n.label || PN_FITTINGS[n.fitting].label(dn, d2);
@@ -114,6 +116,7 @@ function pnProfileSVG(net, o) {
         rows.push({ label: 'CAO ĐỘ TỰ NHIÊN (m)', h: 60, kind: 'vals', get: i => [calc.nodes[i].nat], fill: th.yellow });
         rows.push({ label: 'CAO ĐỘ ĐỈNH GA (m)', h: 60, kind: 'vals', get: i => [calc.nodes[i].top], fill: th.yellow });
         rows.push({ label: 'CAO ĐỘ ĐÁY GA (m)', h: 60, kind: 'vals', get: i => [calc.nodes[i].bottom], fill: th.yellow });
+        if (calc.nodes.some(c => c.sump > 0)) rows.push({ label: 'CHIỀU SÂU LẮNG CẶN (m)', h: 54, kind: 'vals', get: i => [calc.nodes[i].sump], fill: th.yellow });
         rows.push({ label: 'CAO ĐỘ ĐỈNH CỐNG (m)', h: 66, kind: 'pair', a: i => calc.nodes[i].crownIn, b: i => calc.nodes[i].crownOut, fill: th.yellow });
         rows.push({ label: 'CAO ĐỘ ĐÁY CỐNG (m)', h: 66, kind: 'pair', a: i => calc.nodes[i].invIn, b: i => calc.nodes[i].invOut, fill: th.yellow });
         rows.push({ label: 'CHIỀU CAO GA (m)', h: 54, kind: 'vals', get: i => [calc.nodes[i].height], fill: th.yellow });
@@ -210,11 +213,28 @@ function pnProfileSVG(net, o) {
     Ln(xEnd, tableTop, xEnd, tableBot, gridC, 1.3);
     Ln(L0 + 10, tableTop, L0 + 10, tableBot, gridC, 1.3);
     // đường dóng đứng từ chart xuống bảng (chèn dưới các nét khác)
-    const vlines = xs.map(x => `<line x1="${x.toFixed(1)}" y1="${chartTop}" x2="${x.toFixed(1)}" y2="${tableBot}" stroke="${th.gray}" stroke-width="0.8"/>`);
-    out.splice(vertIdx, 0, ...vlines);
+    out.splice(vertIdx, 0, ...xs.map(x => ({ t: 'line', x1: x, y1: chartTop, x2: x, y2: tableBot, c: th.gray, w: 0.8 })));
     const H = tableBot + 30;
-    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.ceil(W)}" height="${Math.ceil(H)}" viewBox="0 0 ${Math.ceil(W)} ${Math.ceil(H)}" font-family="Arial, 'Times New Roman', sans-serif"><rect width="100%" height="100%" fill="${th.bg}"/>${out.join('')}</svg>`;
-    return { svg, width: Math.ceil(W), height: Math.ceil(H) };
+    return { prims: out, width: Math.ceil(W), height: Math.ceil(H), theme: th };
+}
+
+/** Danh sách đối tượng vẽ -> chuỗi SVG. */
+function pnPrimsToSVG(r) {
+    const th = r.theme, f1 = v => (+v).toFixed(1), parts = [];
+    r.prims.forEach(q => {
+        if (q.t === 'text') parts.push(`<text x="${f1(q.x)}" y="${f1(q.y)}" fill="${q.c}" font-size="${q.size}" text-anchor="${q.anchor}"${q.weight ? ` font-weight="${q.weight}"` : ''}${q.rot !== undefined ? ` transform="rotate(${q.rot} ${f1(q.x)} ${f1(q.y)})"` : ''} dominant-baseline="central">${pnXml(q.txt)}</text>`);
+        else if (q.t === 'line') parts.push(`<line x1="${f1(q.x1)}" y1="${f1(q.y1)}" x2="${f1(q.x2)}" y2="${f1(q.y2)}" stroke="${q.c}" stroke-width="${q.w}"${q.dash ? ` stroke-dasharray="${q.dash}"` : ''}/>`);
+        else if (q.t === 'rect') parts.push(`<rect x="${f1(q.x)}" y="${f1(q.y)}" width="${f1(q.w)}" height="${f1(q.h)}" fill="${q.fill || 'none'}" stroke="${q.c || 'none'}" stroke-width="${q.sw}"${q.rx ? ` rx="${q.rx}"` : ''}/>`);
+        else if (q.t === 'poly') parts.push(`<polyline points="${q.pts.map(p => f1(p[0]) + ',' + f1(p[1])).join(' ')}" fill="${q.fill || 'none'}" stroke="${q.c}" stroke-width="${q.w}"${q.dash ? ` stroke-dasharray="${q.dash}"` : ''}/>`);
+        else if (q.t === 'polygon') parts.push(`<polygon points="${q.pts.map(p => f1(p[0]) + ',' + f1(p[1])).join(' ')}" fill="${q.fill}" stroke="none"/>`);
+        else if (q.t === 'circle') parts.push(`<circle cx="${f1(q.cx)}" cy="${f1(q.cy)}" r="${q.r}" fill="${q.fill}"/>`);
+    });
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="${r.width}" height="${r.height}" viewBox="0 0 ${r.width} ${r.height}" font-family="Arial, 'Times New Roman', sans-serif"><rect width="100%" height="100%" fill="${th.bg}"/>${parts.join('')}</svg>`;
+}
+/** Dựng SVG trắc dọc của 1 tuyến. Trả về { svg, width, height }. */
+function pnProfileSVG(net, o) {
+    const r = pnProfilePrims(net, o);
+    return { svg: pnPrimsToSVG(r), width: r.width, height: r.height };
 }
 
 // ------------------------------------------------------------------------------------------
@@ -231,6 +251,7 @@ function pnEnsureProfilePanel() {
             <label>Y 1/<input id="pn-prof-sy" class="pn-in" value="${pnProfOpts.sy}" style="width:46px"></label>
             <label>Phóng <input id="pn-prof-zoom" class="pn-in" value="${pnProfOpts.zoom}" style="width:34px" title="px trên mỗi mm giấy"></label>
             <label><input type="checkbox" id="pn-prof-white"> Nền trắng</label>
+            <button id="pn-prof-place" title="Đặt trắc dọc lên bản vẽ như các đối tượng CAD (click điểm góc trên-trái)">📌 Đưa lên bản vẽ</button>
             <button id="pn-prof-svg">⬇ SVG</button><button id="pn-prof-png">⬇ PNG</button>
         </div>
         <div class="pn-prof-view" id="pn-prof-view"></div>`;
@@ -244,6 +265,7 @@ function pnEnsureProfilePanel() {
         pnProfileRefresh();
     };
     ['pn-prof-sx', 'pn-prof-sy', 'pn-prof-zoom', 'pn-prof-white'].forEach(id => document.getElementById(id).addEventListener('change', upd));
+    document.getElementById('pn-prof-place').onclick = () => { el.style.display = 'none'; pnStartPlaceProfile(pnProfileNet); };
     document.getElementById('pn-prof-svg').onclick = () => pnProfileDownload('svg');
     document.getElementById('pn-prof-png').onclick = () => pnProfileDownload('png');
     if (window.cadMakeFloating) window.cadMakeFloating(el);
@@ -279,4 +301,54 @@ function pnProfileDownload(fmt) {
         cv.toBlob(b => save(b, name + '.png'), 'image/png');
     };
     img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.svg);
+}
+
+
+// ------------------------------------------------------------------------------------------
+// Đưa trắc dọc lên bản vẽ (đối tượng CAD thật: đường, đa tuyến, chữ có màu) theo tỉ lệ bản vẽ hiện tại (PN.scale)
+// Chữ cao 2.5 mm giấy; tỉ lệ ngang 1/X, đứng 1/Y theo bảng trắc dọc; điểm click = góc TRÊN-TRÁI của trắc dọc.
+// ------------------------------------------------------------------------------------------
+let pnProfilePending = null;
+function pnStartPlaceProfile(net) {
+    if (!net || net.nodes.length < 2) { setCommandText('Command: Tuyến cần ít nhất 2 điểm để vẽ trắc dọc.'); return; }
+    pnProfilePending = net;
+    setTool('net-profile-place');
+}
+const pnHexInt = css => { const m = /^#([0-9a-f]{6})$/i.exec(css || ''); return m ? parseInt(m[1], 16) : null; };
+function pnProfileToDrawing(net, ox, oy) {
+    const ZOOM = 12 / 2.5 * 0.72;                 // px/mm sao cho chữ 12 px = cao 2.5 mm giấy
+    const o = Object.assign({}, pnProfOpts, { zoom: ZOOM, white: false });
+    const r = pnProfilePrims(net, o);
+    const k = (PN.scale / 1000) / ZOOM;           // đơn vị bản vẽ trên mỗi pixel
+    const X = x => ox + x * k, Y = y => oy - y * k;
+    const layerLine = 'TRAC_DOC', layerDash = 'TRAC_DOC_NET_DUT', layerTxt = 'TRAC_DOC_CHU';
+    [[layerLine, 0xffffff, 'Continuous'], [layerDash, 0xffffff, 'DASHED'], [layerTxt, 0xffffff, 'Continuous']].forEach(([n, c, lt]) => { if (!layers.get(n)) layerCreate(n, { color: c, linetype: lt }); });
+    renderLayersPanel();
+    const cmds = [], objs = [];
+    const addLine = (pts, closed, colorCss, layerName, type) => {
+        const obj = buildLineObject(pts.map(p => new THREE.Vector3(X(p[0]), Y(p[1]), 0)), closed);
+        const col = pnHexInt(colorCss) !== null ? pnHexInt(colorCss) : 0xffffff;
+        const L = layers.get(layerName);
+        if (L) { obj.material.dispose(); obj.material = makeLayerMaterial(L, false); if (getLinetypePattern(L.linetype)) obj.computeLineDistances(); }
+        setEntityColor(obj, col); obj.userData.baseColor = col;
+        cmds.push(makeAddCommand(type || 'POLYLINE', obj, layerName));
+    };
+    r.prims.forEach(q => {
+        if (q.t === 'line') addLine([[q.x1, q.y1], [q.x2, q.y2]], false, q.c, q.dash ? layerDash : layerLine, 'LINE');
+        else if (q.t === 'poly') addLine(q.pts, false, q.c, q.dash ? layerDash : layerLine);
+        else if (q.t === 'rect') addLine([[q.x, q.y], [q.x + q.w, q.y], [q.x + q.w, q.y + q.h], [q.x, q.y + q.h]], true, q.c, layerLine);
+        else if (q.t === 'polygon') { if (pnHexInt(q.fill) !== null) addLine(q.pts, true, q.fill, layerLine); }
+        else if (q.t === 'circle') { const pts = []; for (let i = 0; i < 16; i++) { const a = i / 16 * Math.PI * 2; pts.push([q.cx + q.r * Math.cos(a), q.cy + q.r * Math.sin(a)]); } addLine(pts, true, q.fill, layerLine, 'CIRCLE'); }
+        else if (q.t === 'text') {
+            const cap = (q.size / 12) * pnTextH(), rad = q.rot !== undefined ? -q.rot * Math.PI / 180 : 0;
+            const sp = createTextSprite(q.txt, new THREE.Vector3(0, 0, 0), cap * 1.9, pnHexInt(q.c) !== null ? q.c : '#ffffff');
+            const w = sp.scale.x, shift = q.anchor === 'start' ? w / 2 : (q.anchor === 'end' ? -w / 2 : 0);
+            sp.position.set(X(q.x) + Math.cos(rad) * shift, Y(q.y) + Math.sin(rad) * shift, 0);
+            sp.material.rotation = rad;
+            cmds.push(makeAddCommand('TEXT', sp, layerTxt));
+        }
+    });
+    execute({ do() { cmds.forEach(c => c.do()); }, undo() { cmds.slice().reverse().forEach(c => c.undo()); } });
+    setCommandText(`Command: Đã đưa trắc dọc "${net.name}" lên bản vẽ (${cmds.length} đối tượng, rộng ${(r.width * k).toFixed(1)} m × cao ${(r.height * k).toFixed(1)} m). Dùng Move/Window để dời; Undo để thu hồi.`);
+    return cmds.length;
 }
