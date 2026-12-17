@@ -149,7 +149,24 @@ Tab **Cấp thoát nước** trên ribbon.
 - **DWG** (thử nghiệm): ghi từ chính DXF bằng bộ ghi WebAssembly (`wasm/dwg_bridge.wasm`, chọn phiên bản 2000–2018+). Đã kiểm tra đọc lại đầy đủ đối tượng/layer/chữ,
   **nhưng chưa kiểm tra bằng AutoCAD** — nếu AutoCAD báo lỗi hãy dùng DXF.
 - Giới hạn: cung/ellipse/spline nhập từ file được lưu dạng đa tuyến xấp xỉ; mặt tô HATCH chỉ lưu đường biên; màu RGB của **layer** khi lưu DWG bị đổi về màu ACI gần nhất
-  (DXF giữ nguyên; màu riêng của từng đối tượng vẫn giữ RGB cả ở DWG); độ trong suốt/mô tả layer chưa lưu ra file; kích thước (Dimension), Block không có.
+  (DXF giữ nguyên; màu riêng của từng đối tượng vẫn giữ RGB cả ở DWG); độ trong suốt/mô tả layer chưa lưu ra file.
+
+## Cập nhật: DXF chuẩn AutoCAD, block & dimension, mở file mới, mô hình 3D và IFC
+
+- **DXF chuẩn AutoCAD (`js/27-dxf-template.js`, `js/25-save-export.js`)**: file DXF giờ dựa trên khung R2013 do `ezdxf` ghi (loại file AutoCAD mở bình thường): đủ HEADER, CLASSES, TABLES
+  (VPORT, LTYPE, LAYER, STYLE, VIEW, UCS, APPID, DIMSTYLE, BLOCK_RECORD), BLOCKS, OBJECTS có layout. Trước đây thiếu các phần này nên AutoCAD báo "cần Recover".
+  Khung được sinh bằng `tools/make_dxf_template.py`. Đã kiểm tra bằng `ezdxf` (0 lỗi) nhưng **chưa thử trực tiếp trong AutoCAD**; nếu vẫn báo lỗi, bấm Recover và gửi lại nội dung báo lỗi (hoặc file).
+- **Block và dimension**: bản vẽ nhập được lưu lại đúng đối tượng gốc — `INSERT` + định nghĩa `BLOCK` (kể cả block lồng, block xref), `DIMENSION` kèm block ẩn danh `*Dn`, `ARC`, `ELLIPSE`, `SPLINE`,
+  đa tuyến 3D... (không còn bị "rã" thành đường). Khối nào chứa đối tượng bạn đã chuyển thành đối tượng tự vẽ để sửa thì khối đó được rã, phần còn lại giữ nguyên.
+  Chữ font VNI được đổi sang Unicode khi lưu. Chưa lưu: giá trị thuộc tính `ATTRIB` của block, kiểu dimension riêng (dimension dùng style Standard nhưng hình vẫn đúng nhờ block), HATCH tô (chỉ lưu đường biên).
+- **Mở file = bản vẽ mới (`js/26-document.js`)**: mở DXF/DWG sẽ thay thế toàn bộ nội dung đang có (hỏi xác nhận nếu đã có đối tượng tự vẽ/Corridor/Surface/mạng lưới). Trước đây bản cũ còn nằm lại và lệch cạnh bản mới
+  (do gốc toạ độ cảnh đổi), gây hiện tượng "thêm một tuyến đường kế bên bị rã thành polyline". Corridor lưu ra DXF là khối 3DFACE (hình học, không phải Corridor chỉnh sửa được).
+- **Mô hình 3D mạng lưới (`js/28-model3d.js`)**: nút **Mô hình 3D** (tab Cấp thoát nước): cống/ống (hình trụ nghiêng theo độ dốc), hố ga (đáy ga → đỉnh ga, kích thước thật, hố lắng cặn), van/tê/co/trụ cứu hoả/đồng hồ, mối nối tại điểm gãy.
+  Cao độ bám theo Surface và các tuyến đường; ống nằm dưới mặt đất hiển thị xuyên qua Surface. Ô "Thành ống" (bảng quản lý) đặt chiều dày thành ống.
+- **Xuất IFC4 (`js/29-ifc-export.js`)**: nút **Xuất IFC** (Home → Files hoặc tab Cấp thoát nước): `IfcPipeSegment`, `IfcDistributionChamberElement` (MANHOLE), `IfcValve`, `IfcPipeFitting`, `IfcFireSuppressionTerminal`, `IfcFlowMeter`, mỗi tuyến là `IfcDistributionSystem`;
+  đường (Corridor, nút giao) là `IfcCivilElement` dạng lưới tam giác theo màu vật liệu với **cao độ thật**; địa hình `IfcGeographicElement` (TERRAIN); mặt thiết kế `IfcCivilElement`. Có thuộc tính (Pset `CAD_Civil`: DN, vật liệu, độ dốc, cao độ đáy/đỉnh,
+  hố lắng cặn…), vật liệu, màu và `IfcMapConversion` (toạ độ bản vẽ gốc). Đã kiểm tra bằng `ifcopenshell` (0 lỗi lược đồ IFC4, dựng được hình học mọi phần tử).
+- **Kiểm thử**: `tools/setup_test_env.sh` dựng môi trường, `tools/tests/` chứa bộ kiểm thử Playwright (`make_fixtures.py`, `test_regress.js`, `test_save.js`, `test_bim.js`).
 
 ## Giấy phép
 

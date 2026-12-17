@@ -166,6 +166,7 @@
                     </label>
                     <button class="tool-btn" onclick="expOpenDialog('dxf')" title="Lưu bản vẽ thành DXF (Ctrl+S)"><span class="ic">💾</span>Lưu<br>DXF</button>
                     <button class="tool-btn" onclick="expOpenDialog('dwg')" title="Lưu bản vẽ thành DWG (thử nghiệm)"><span class="ic">💾</span>Lưu<br>DWG</button>
+                    <button class="tool-btn" onclick="ifcOpenDialog()" title="Xuất mô hình BIM IFC4 (ống, cống, hố ga, đường, địa hình)"><span class="ic">🏗</span>Xuất<br>IFC</button>
                 </div>
                 <div class="group-title">Files</div>
             </div>
@@ -221,6 +222,8 @@
                 <div class="group-tools">
                     <button class="tool-btn" onclick="pnOpenManager(pnMgrNet || pipeNets[0])" title="Bảng quản lý số liệu mạng lưới"><span class="ic">📋</span>Bảng<br>quản lý</button>
                     <button class="tool-btn" onclick="pnOpenProfile(pnMgrNet || pipeNets[0])" title="Trắc dọc có bảng số liệu"><span class="ic">📈</span>Trắc dọc<br>tuyến</button>
+                    <button class="tool-btn" id="tool-pn3d" onclick="pn3dToggle()" title="Bật/tắt mô hình 3D ống, cống, hố ga, phụ kiện (bám theo Surface và đường)"><span class="ic">🧊</span>Mô hình<br>3D</button>
+                    <button class="tool-btn" onclick="ifcOpenDialog()" title="Xuất mô hình BIM IFC4"><span class="ic">🏗</span>Xuất<br>IFC</button>
                 </div>
                 <div class="group-title">Quản lý</div>
             </div>
@@ -507,5 +510,9 @@
     <script src="js/23-pipe-profile.js"></script>
     <script src="js/24-surface-registry.js"></script>
     <script src="js/25-save-export.js"></script>
+    <script src="js/26-document.js"></script>
+    <script src="js/27-dxf-template.js"></script>
+    <script src="js/28-model3d.js"></script>
+    <script src="js/29-ifc-export.js"></script>
 </body>
 </html>
