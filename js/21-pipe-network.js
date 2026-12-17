@@ -51,7 +51,8 @@ function pnNewNet(kind, opts) {
             minCover: 0.7, startInvert: null, drop: 0, depth: 0.8, baseGround: 0, finishOffset: 0,
             natSurface: '', finSurface: '',          // tên Surface tự nhiên / thiết kế gắn cho tuyến ('' = tự động / không dùng)
             mhW: 1.0, mhL: 1.0, mhShape: 'square',   // kích thước hố ga (m): rộng × dài (hoặc Ø = rộng nếu tròn)
-            sump: 0                                   // chiều sâu lắng cặn dưới đáy cống thấp nhất của hố ga (m)
+            sump: 0,                                  // chiều sâu lắng cặn dưới đáy cống thấp nhất của hố ga (m)
+            wall: 0                                   // chiều dày thành ống (m) — cho mô hình 3D / IFC
         }, opts.params || {})
     };
     pipeNets.push(net);

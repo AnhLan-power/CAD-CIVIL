@@ -22,6 +22,8 @@
             const file = e.target.files[0];
             if (!file) return;
             e.target.value = ''; // cho phép chọn lại đúng file đó lần sau (File đã giữ trong biến `file`)
+            // Mở file = mở bản vẽ mới: xoá đối tượng/Corridor/Surface/mạng lưới đang có (tránh bản cũ nằm lệch cạnh bản mới do gốc toạ độ cảnh đổi)
+            if (typeof appConfirmReplace === 'function' && !appConfirmReplace(file.name)) { document.getElementById('command-line').innerText = 'Command: Đã huỷ mở file.'; return; }
 
             document.getElementById('command-line').innerText = `Command: Loading and processing ${file.name}...`;
             const isDWG = file.name.toLowerCase().endsWith('.dwg');

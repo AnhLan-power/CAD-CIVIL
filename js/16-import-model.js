@@ -442,6 +442,7 @@ function impFlatten(dxf, rawText, session) {
 
     // Màu riêng của đối tượng đang xử lý (null = theo layer). Được gán ở đầu mỗi vòng lặp trong walk().
     let curColor = null;
+    let curTop = -1;   // chỉ số đối tượng cấp trên cùng của bản vẽ chính (-1 = từ xref/chèn thêm) — để lưu lại đúng block/dimension
     const explicitColor = (e, parentColor) => {
         const ci = e.colorIndex;
         if (ci === 256) return null;                                  // ByLayer
@@ -450,7 +451,7 @@ function impFlatten(dxf, rawText, session) {
     };
     const addItem = (kind, layer, handle, xy, closed) => {
         if (xy.length < 4 || items.length >= MAX_ITEMS) { if (items.length >= MAX_ITEMS) stats.budgetHit = true; return; }
-        items.push({ idx: items.length, kind, layer, handle, xy, closed: !!closed, segStart: 0, segCount: 0, promoted: false, color: curColor });
+        items.push({ idx: items.length, kind, layer, handle, xy, closed: !!closed, segStart: 0, segCount: 0, promoted: false, color: curColor, src: curTop });
     };
     const tx = (m, x, y) => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
     const txList = (m, pts) => { const o = new Array(pts.length); for (let i = 0; i < pts.length; i += 2) { o[i] = m[0] * pts[i] + m[2] * pts[i + 1] + m[4]; o[i + 1] = m[1] * pts[i] + m[3] * pts[i + 1] + m[5]; } return o; };
@@ -488,7 +489,7 @@ function impFlatten(dxf, rawText, session) {
             fy = va === 3 ? 0 : (va === 2 ? -0.5 : (va === 1 ? -1 : -0.85));
         }
         const key = layer + '|' + clean + '|' + p[0].toFixed(3) + ',' + p[1].toFixed(3);
-        const lab = { text: clean, x: p[0], y: p[1], height: height * sc, rotation: (e.rotation || 0) + impRotOf(m), layer, fx, fy, key, isElev: false, color: explicitColor(e, parentColor) };
+        const lab = { src: curTop, text: clean, x: p[0], y: p[1], height: height * sc, rotation: (e.rotation || 0) + impRotOf(m), layer, fx, fy, key, isElev: false, color: explicitColor(e, parentColor) };
         if (/^-?\d+([.,]\d+)?$/.test(clean)) {
             const z = parseFloat(clean.replace(',', '.'));
             if (!isNaN(z)) { elevPts.push({ x: p[0], y: p[1], z, key }); lab.isElev = true; }
@@ -527,6 +528,7 @@ function impFlatten(dxf, rawText, session) {
             else if (scope.prefix) layer = scope.prefix + layer;    // lớp của xref: "TênXref|TênLớp"
             const h = e.handle !== undefined ? String(e.handle) : '';
             curColor = explicitColor(e, parentColor);
+            if (depth === 0 && scope === mainScope) curTop = i;
             switch (e.type) {
                 case 'LINE':
                     if (e.vertices && e.vertices.length >= 2) {
@@ -645,6 +647,7 @@ function impFlatten(dxf, rawText, session) {
 
     walk(dxf.entities || [], IMP_IDENTITY, null, 0, mainScope, undefined);
     // Xref do người dùng tự đính kèm (lệnh Attach trong bảng XR): chèn tại điểm/tỉ lệ/góc đã chọn
+    curTop = -1;
     session.extraInserts.forEach(ins => expandBlock(ins.name, impInsertMatrix(ins, null), null, 0, mainScope, undefined));
     return { items, labels, elevPts, stats };
 }
@@ -699,7 +702,7 @@ function renderOptimized2D(dxf, filename, rawText, extraNote, opts) {
     let items = flat.items, labels = flat.labels, elevPts = flat.elevPts;
     const rawTypes = impScanRawEntityTypes(rawText);
     const hatches = impParseRawHatches(rawText);
-    hatches.forEach(h => items.push({ idx: 0, kind: 'HATCH', layer: h.layer, handle: h.handle, xy: h.xy, closed: true, segStart: 0, segCount: 0, promoted: false }));
+    hatches.forEach(h => items.push({ idx: 0, kind: 'HATCH', layer: h.layer, handle: h.handle, xy: h.xy, closed: true, segStart: 0, segCount: 0, promoted: false, src: -2 }));
     // Đối tượng đã được chuyển thành đối tượng tự vẽ (do người dùng chọn/sửa) thì không dựng lại từ bản vẽ nhập
     items.forEach(it => { it.key = impItemKey(it); });
     if (session.promotedItems.size) items = items.filter(it => !session.promotedItems.has(it.key));
@@ -839,7 +842,7 @@ function renderOptimized2D(dxf, filename, rawText, extraNote, opts) {
         const tcol = l.color != null ? l.color : (lyr ? lyr.color : null);
         if (tcol != null) div.style.color = layerHex(tcol);
         textOverlay.appendChild(div);
-        textElements.push({ element: div, position: new THREE.Vector3(l.x - off.x, l.y - off.y, 0), height: l.height, rotation: l.rotation, fx: l.fx, fy: l.fy, layer: l.layer, text: l.text, key: l.key, isElev: l.isElev, elevRef: null, promoted: false });
+        textElements.push({ src: l.src, element: div, position: new THREE.Vector3(l.x - off.x, l.y - off.y, 0), height: l.height, rotation: l.rotation, fx: l.fx, fy: l.fy, layer: l.layer, text: l.text, key: l.key, isElev: l.isElev, elevRef: null, promoted: false });
     });
     importedElevationPoints = elevPts.map(p => ({ x: p.x - off.x, y: p.y - off.y, z: p.z, key: p.key }));
     {   // nhãn chữ số được dùng làm điểm cao độ -> liên kết với điểm tương ứng (để sửa cao độ trực tiếp)

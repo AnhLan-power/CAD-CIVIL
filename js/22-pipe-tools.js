@@ -262,6 +262,7 @@ function pnRefresh(keepSel) {
     pnRebuildGraphics();
     pnRenderManager();
     if (typeof pnProfileRefresh === 'function') pnProfileRefresh();
+    if (typeof pn3dRebuild === 'function') pn3dRebuild();
 }
 function pnEnsureManager() {
     let el = document.getElementById('pn-panel');
@@ -306,7 +307,8 @@ function pnRenderManager() {
         <label>Đáy cống đầu tuyến <input class="pn-in" data-f="net.startInvert" value="${P.startInvert === null ? '' : P.startInvert}" placeholder="auto" style="width:58px"> m</label>
         <label>Nền HT − tự nhiên <input class="pn-in" data-f="net.finishOffset" value="${P.finishOffset || 0}" style="width:48px"> m</label>`;
     else h += `<label>Chiều sâu chôn <input class="pn-in" data-f="net.depth" value="${P.depth}" style="width:48px"> m</label>`;
-    h += `<label>Nền mặc định <input class="pn-in" data-f="net.baseGround" value="${P.baseGround || 0}" style="width:48px"> m</label></div>
+    h += `<label>Thành ống <input class="pn-in" data-f="net.wall" value="${P.wall || 0}" style="width:40px" title="Chiều dày thành ống (m) — dùng cho mô hình 3D / IFC"> m</label>
+        <label>Nền mặc định <input class="pn-in" data-f="net.baseGround" value="${P.baseGround || 0}" style="width:48px"> m</label></div>
     <div class="pn-params"><label>Surface tự nhiên <select class="pn-in" data-f="net.natSurface">${pnSurfaceOptions('natural', P.natSurface)}</select></label>
         <label>Surface thiết kế <select class="pn-in" data-f="net.finSurface">${pnSurfaceOptions('design', P.finSurface)}</select></label>`;
     if (drain) h += `<label>Hố ga rộng × dài <input class="pn-in" data-f="net.mhW" value="${P.mhW}" style="width:40px"> × <input class="pn-in" data-f="net.mhL" value="${P.mhL}" style="width:40px"> m</label>
