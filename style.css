@@ -282,3 +282,12 @@
 .pn-setup-btns { display: flex; gap: 8px; justify-content: flex-end; }
 .pn-setup-btns button { background: #0b5ea8; border: 1px solid #0098ff; color: #fff; padding: 5px 14px; border-radius: 2px; cursor: pointer; }
 .pn-setup-btns button#pn-s-cancel { background: #3a3a3a; border-color: #555; }
+
+/* ===== San nền ===== */
+#gr-panel, #gr-section { position: absolute; display: none; flex-direction: column; background: rgba(45,45,48,0.97); border: 1px solid var(--border-color); border-radius: 4px; z-index: 14; font-size: 12px; backdrop-filter: blur(5px); color: #ddd; }
+#gr-panel { top: 120px; left: 240px; width: 900px; height: 560px; }
+#gr-section { top: 110px; left: 220px; width: 1100px; height: 640px; }
+#gr-panel .panel-body { flex: 1; overflow: auto; padding: 0; }
+#gr-panel .close-btn, #gr-section .close-btn { background: none; border: none; color: #aaa; cursor: pointer; font-size: 14px; }
+#gr-section .pn-prof-view { flex: 1; overflow: auto; background: #0d1117; }
+#gr-section .pn-prof-view svg { display: block; }

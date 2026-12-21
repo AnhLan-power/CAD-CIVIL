@@ -168,6 +168,22 @@ Tab **Cấp thoát nước** trên ribbon.
   hố lắng cặn…), vật liệu, màu và `IfcMapConversion` (toạ độ bản vẽ gốc). Đã kiểm tra bằng `ifcopenshell` (0 lỗi lược đồ IFC4, dựng được hình học mọi phần tử).
 - **Kiểm thử**: `tools/setup_test_env.sh` dựng môi trường, `tools/tests/` chứa bộ kiểm thử Playwright (`make_fixtures.py`, `test_regress.js`, `test_save.js`, `test_bim.js`).
 
+## San nền theo lưới ô vuông (`js/30-grading.js`, `js/31-grading-ui.js`)
+
+- **Tab "San nền"**: *Vẽ biên khu* (click các đỉnh, Enter / chuột phải / double-click để đóng) hoặc *Từ polyline đang chọn* (polyline kín). Hộp thiết lập: tên khu, cạnh ô X × Y, góc xoay lưới,
+  Surface tự nhiên, cao độ thiết kế (**phẳng**, **nghiêng** theo dốc X/Y %, hoặc **theo Surface thiết kế**), hệ số đầm nén K, bề dày bóc hữu cơ (tính trên toàn bộ hoặc diện tích đắp).
+- **Tính toán**: cao độ tự nhiên và thiết kế tại các nút lưới; mỗi ô được **cắt theo biên dự án**; khối lượng = ∫(thiết kế − tự nhiên) trên phần ô nằm trong biên, nội suy song tuyến giữa 4 nút
+  (ô cùng dấu: V = F × h_tb chính xác; ô lẫn đào – đắp: tích phân số, tách riêng đào và đắp). Đã kiểm tra khớp với tích phân số độc lập (đa giác lõm, lưới xoay 20°, ô lẫn đào-đắp: sai lệch < 0,1%).
+  Nút nằm ngoài Surface được nội suy từ nút lân cận (có cảnh báo); mọi nút có thể sửa tay cao độ tự nhiên / thiết kế trong bảng quản lý.
+- **Mặt bằng**: lưới (đã cắt theo biên), biên dự án (nét đứt xanh), mỗi ô có vòng tròn ghi *diện tích / chênh cao / khối lượng*, tên ô ở trên (chữ cái hàng từ Nam lên Bắc + số cột từ Tây sang Đông, VD "E8"),
+  cao độ thiết kế (đỏ) và tự nhiên (tím) tại các nút. Ghi vào DXF trên layer `SAN_NEN`, `SAN_NEN_CHU`.
+- **Bảng quản lý**: tham số, tổng hợp, theo cột, theo ô (click một hàng để phóng tới ô), nút lưới.
+- **Bảng khối lượng lên bản vẽ** (nút *Bảng khối lượng*): "Khối lượng san nền Khu X" (theo ô, cột Đào/Đắp), "Bảng khối lượng tổng hợp" (theo cột), "Khối lượng bóc hữu cơ" — là đối tượng CAD thật
+  (lưới vàng, tiêu đề đỏ, chữ trắng) theo tỉ lệ bản vẽ hiện tại, layer `SAN_NEN_BANG*`; Undo một lần. Cũng xuất **CSV** (mở bằng Excel, có BOM UTF-8).
+- **Mặt cắt san nền**: click các điểm của đường mặt cắt; bảng gồm cao độ tự nhiên, cao độ thiết kế, dốc dọc thiết kế (%), cự li lẻ, cự li cộng dồn, tên cọc (MC1.1, MC1.2…, đổi được tiền tố và khoảng cách cọc),
+  tỉ lệ X/Y đổi được; đưa lên bản vẽ (layer `SAN_NEN_MC*`) hoặc xuất SVG. Hai hàng "Đường thẳng, đường cong" và "Bình đồ sơ lược" hiện là đường chỉ báo.
+- Kiểm thử: `tools/tests/test_grading_numerics.js` (so với tích phân số) và `tools/tests/test_grading.js` (vẽ biên → bảng → CSV → mặt cắt → DXF).
+
 ## Giấy phép
 
 Thư viện `acadrust` (https://github.com/hakanaktt/acadrust) dùng giấy phép **MPL-2.0**. File `.wasm` có chứa thư viện này;

@@ -52,6 +52,7 @@
             <button class="tab-btn active" data-tab="home" onclick="switchTab('home')">Home</button>
             <button class="tab-btn" data-tab="insert" onclick="switchTab('insert')">Insert</button>
             <button class="tab-btn" data-tab="pipes" onclick="switchTab('pipes')">Cấp thoát nước</button>
+            <button class="tab-btn" data-tab="grading" onclick="switchTab('grading')">San nền</button>
             <button class="tab-btn" data-tab="annotate" onclick="switchTab('annotate')">Annotate</button>
             <button class="tab-btn" data-tab="modify" onclick="switchTab('modify')">Modify</button>
             <button class="tab-btn" data-tab="analyze" onclick="switchTab('analyze')">Analyze</button>
@@ -200,6 +201,25 @@
                     <button class="tool-btn" id="tool-xref" onclick="runXrefCommand()" title="Quản lý tham chiếu ngoài (lệnh XR)"><span class="ic">🔗</span>External<br>References</button>
                 </div>
                 <div class="group-title">Reference</div>
+            </div>
+        </div>
+
+                <div class="ribbon-content ribbon-panel" id="ribbon-panel-grading" style="display: none;">
+            <div class="ribbon-group">
+                <div class="group-tools">
+                    <button class="tool-btn tool-target" id="tool-gr-boundary" onclick="setTool('gr-boundary')" title="Vẽ biên khu san nền (click các đỉnh)"><span class="ic">⬠</span>Vẽ biên<br>khu</button>
+                    <button class="tool-btn" onclick="grFromSelection()" title="Dùng polyline/hình chữ nhật KÍN đang chọn làm biên khu"><span class="ic">▭</span>Từ polyline<br>đang chọn</button>
+                </div>
+                <div class="group-label">Khu san nền</div>
+            </div>
+            <div class="ribbon-group">
+                <div class="group-tools">
+                    <button class="tool-btn" onclick="grBtn('manager')" title="Bảng quản lý san nền: tham số, ô, cột, nút lưới"><span class="ic">🧱</span>Bảng<br>quản lý</button>
+                    <button class="tool-btn" onclick="grBtn('tables')" title="Đặt các bảng khối lượng lên bản vẽ"><span class="ic">📋</span>Bảng khối<br>lượng</button>
+                    <button class="tool-btn" onclick="grBtn('section')" title="Mặt cắt san nền (tự nhiên / thiết kế)"><span class="ic">📈</span>Mặt cắt<br>san nền</button>
+                    <button class="tool-btn" onclick="grBtn('csv')" title="Xuất CSV (mở bằng Excel)"><span class="ic">⬇</span>Xuất<br>CSV</button>
+                </div>
+                <div class="group-label">Khối lượng</div>
             </div>
         </div>
 
@@ -514,5 +534,7 @@
     <script src="js/27-dxf-template.js"></script>
     <script src="js/28-model3d.js"></script>
     <script src="js/29-ifc-export.js"></script>
+    <script src="js/30-grading.js"></script>
+    <script src="js/31-grading-ui.js"></script>
 </body>
 </html>
