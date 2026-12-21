@@ -35,7 +35,7 @@ function expOffset() { return (typeof importedModel !== 'undefined' && importedM
 // 1) Gom nội dung: (a) bản ghi phẳng (đối tượng tự vẽ, mạng lưới, hình rã) và (b) đối tượng gốc của file nhập
 // ------------------------------------------------------------------------------------------
 function expCollect(opts) {
-    opts = Object.assign({ entities: true, imported: true, networks: true, surface: false, corridor: false }, opts || {});
+    opts = Object.assign({ entities: true, imported: true, networks: true, grading: true, surface: false, corridor: false }, opts || {});
     const off = expOffset(), L = [], skipped = {};
     const ab = (x, y) => [x + off.x, y + off.y];
     const addTxt = (layer, color, x, y, z, h, rot, text, ha, va) => L.push({ t: text.indexOf('\n') !== -1 ? 'MTEXT' : 'TEXT', layer, color, x, y, z, h, rot, text, ha, va });
@@ -111,10 +111,7 @@ function expCollect(opts) {
     }
 
     let keepSel = null, netRebuilt = false;
-    if (opts.networks && typeof pnGroup !== 'undefined' && pnGroup) {
-        keepSel = pnSel; pnSel = null; netRebuilt = true; pnRebuildGraphics(); // xuất không kèm màu vàng của đối tượng đang chọn
-        pnGroup.updateMatrixWorld(true);
-        pnGroup.traverse(o => {
+    const visitPn = o => {
             const u = o.userData || {};
             const lay = u.pnLayer || 'MANG_LUOI';
             if (o.isSprite && u.pnText) {
@@ -130,8 +127,12 @@ function expCollect(opts) {
                 for (let i = 0; i < pa.count; i++) { const a = ab(pa.getX(i), pa.getY(i)); pts.push([a[0], a[1], 0]); }
                 L.push({ t: 'LWPOLY', layer: lay, color: u.pnColor, pts, closed: !!o.isLineLoop });
             }
-        });
+    };
+    if (opts.networks && typeof pnGroup !== 'undefined' && pnGroup) {
+        keepSel = pnSel; pnSel = null; netRebuilt = true; pnRebuildGraphics(); // xuất không kèm màu vàng của đối tượng đang chọn
+        pnGroup.updateMatrixWorld(true); pnGroup.traverse(visitPn);
     }
+    if (opts.grading !== false && typeof grGroup !== 'undefined' && grGroup && gradingZones.length) { grGroup.updateMatrixWorld(true); grGroup.traverse(visitPn); }
     if (netRebuilt) { pnSel = keepSel; pnRebuildGraphics(); }
     if (opts.surface && typeof currentSurface !== 'undefined' && currentSurface && currentSurface.userData.triangulation) {
         const { points, triangles } = currentSurface.userData.triangulation;
@@ -444,6 +445,7 @@ function expOpenDialog(fmt) {
                 <label><input type="checkbox" id="exp-ents" checked> Đối tượng đã vẽ / đã chọn-sửa, trắc dọc đã đặt</label><br>
                 <label><input type="checkbox" id="exp-imp" checked> Bản vẽ nhập (giữ block, dimension, hình gốc) + chữ</label><br>
                 <label><input type="checkbox" id="exp-net" checked> Mạng lưới cấp thoát nước (mặt bằng)</label><br>
+                <label><input type="checkbox" id="exp-grd" checked> San nền (lưới ô, biên, nhãn khối lượng)</label><br>
                 <label><input type="checkbox" id="exp-srf"> Surface (3DFACE)</label>
                 <label style="margin-left:12px"><input type="checkbox" id="exp-cor"> Corridor / nút giao (3DFACE)</label></div>
         </div>
@@ -456,7 +458,7 @@ function expOpenDialog(fmt) {
     g('exp-cancel').onclick = () => el.remove();
     el.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') el.remove(); });
     g('exp-ok').onclick = async () => {
-        const o = { entities: g('exp-ents').checked, imported: g('exp-imp').checked, networks: g('exp-net').checked, surface: g('exp-srf').checked, corridor: g('exp-cor').checked };
+        const o = { entities: g('exp-ents').checked, imported: g('exp-imp').checked, networks: g('exp-net').checked, grading: g('exp-grd').checked, surface: g('exp-srf').checked, corridor: g('exp-cor').checked };
         const name = (g('exp-name').value || 'ban-ve').replace(/[\\/:*?"<>|]+/g, '_'), f = g('exp-fmt').value, ver = parseInt(g('exp-ver').value, 10);
         g('exp-ok').disabled = true; g('exp-note').textContent = 'Đang dựng file...';
         await new Promise(r => setTimeout(r, 30));

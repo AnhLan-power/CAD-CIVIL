@@ -6,7 +6,7 @@
  * ========================================================================================= */
 function appHasContent() {
     return entities.size > 0 || (typeof pipeNets !== 'undefined' && pipeNets.length > 0) || !!currentSurface ||
-        (typeof surfaceRegistry !== 'undefined' && surfaceRegistry.length > 0);
+        (typeof surfaceRegistry !== 'undefined' && surfaceRegistry.length > 0) || (typeof gradingZones !== 'undefined' && gradingZones.length > 0);
 }
 function appResetDocument() {
     if (typeof setTool === 'function') setTool('select');
@@ -31,7 +31,8 @@ function appResetDocument() {
     // mạng lưới cấp thoát nước
     pipeNets = []; pnSel = null; pnMgrNet = null;
     pnRefresh();
-    ['pn-profile', 'pn-panel'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
+    if (typeof gradingZones !== 'undefined') { gradingZones = []; grMgr = null; grRebuildGraphics(); }
+    ['pn-profile', 'pn-panel', 'gr-panel', 'gr-section'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
     renderLayersPanel();
     if (typeof renderSurfacePanel === 'function') renderSurfacePanel();
     if (typeof renderPointsPanel === 'function') renderPointsPanel();

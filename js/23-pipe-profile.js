@@ -315,16 +315,16 @@ function pnStartPlaceProfile(net) {
     setTool('net-profile-place');
 }
 const pnHexInt = css => { const m = /^#([0-9a-f]{6})$/i.exec(css || ''); return m ? parseInt(m[1], 16) : null; };
-function pnProfileToDrawing(net, ox, oy) {
-    const ZOOM = 12 / 2.5 * 0.72;                 // px/mm sao cho chữ 12 px = cao 2.5 mm giấy
-    const o = Object.assign({}, pnProfOpts, { zoom: ZOOM, white: false });
-    const r = pnProfilePrims(net, o);
-    const k = (PN.scale / 1000) / ZOOM;           // đơn vị bản vẽ trên mỗi pixel
+const PN_DRAW_ZOOM = 12 / 2.5 * 0.72;             // px/mm sao cho chữ 12 px = cao 2.5 mm giấy
+/** Đặt danh sách đối tượng vẽ (toạ độ pixel, y xuống) lên bản vẽ thành các đối tượng CAD thật; (ox,oy) = góc trên-trái. */
+function pnPlacePrims(r, ox, oy, o) {
+    o = Object.assign({ prefix: 'TRAC_DOC', what: 'trắc dọc', mm: 1 }, o || {});
+    const k = (PN.scale / 1000) / PN_DRAW_ZOOM;   // đơn vị bản vẽ trên mỗi pixel
     const X = x => ox + x * k, Y = y => oy - y * k;
-    const layerLine = 'TRAC_DOC', layerDash = 'TRAC_DOC_NET_DUT', layerTxt = 'TRAC_DOC_CHU';
+    const layerLine = o.prefix, layerDash = o.prefix + '_NET_DUT', layerTxt = o.prefix + '_CHU';
     [[layerLine, 0xffffff, 'Continuous'], [layerDash, 0xffffff, 'DASHED'], [layerTxt, 0xffffff, 'Continuous']].forEach(([n, c, lt]) => { if (!layers.get(n)) layerCreate(n, { color: c, linetype: lt }); });
     renderLayersPanel();
-    const cmds = [], objs = [];
+    const cmds = [];
     const addLine = (pts, closed, colorCss, layerName, type) => {
         const obj = buildLineObject(pts.map(p => new THREE.Vector3(X(p[0]), Y(p[1]), 0)), closed);
         const col = pnHexInt(colorCss) !== null ? pnHexInt(colorCss) : 0xffffff;
@@ -349,6 +349,11 @@ function pnProfileToDrawing(net, ox, oy) {
         }
     });
     execute({ do() { cmds.forEach(c => c.do()); }, undo() { cmds.slice().reverse().forEach(c => c.undo()); } });
-    setCommandText(`Command: Đã đưa trắc dọc "${net.name}" lên bản vẽ (${cmds.length} đối tượng, rộng ${(r.width * k).toFixed(1)} m × cao ${(r.height * k).toFixed(1)} m). Dùng Move/Window để dời; Undo để thu hồi.`);
-    return cmds.length;
+    setCommandText(`Command: Đã đưa ${o.what} lên bản vẽ (${cmds.length} đối tượng, rộng ${(r.width * k).toFixed(1)} m × cao ${(r.height * k).toFixed(1)} m). Dùng Move/Window để dời; Undo để thu hồi.`);
+    return { count: cmds.length, w: r.width * k, h: r.height * k };
+}
+function pnProfileToDrawing(net, ox, oy) {
+    const o = Object.assign({}, pnProfOpts, { zoom: PN_DRAW_ZOOM, white: false });
+    const r = pnProfilePrims(net, o);
+    return pnPlacePrims(r, ox, oy, { prefix: 'TRAC_DOC', what: `trắc dọc "${net.name}"` }).count;
 }
