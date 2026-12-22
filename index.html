@@ -218,6 +218,8 @@
                     <button class="tool-btn" onclick="grBtn('tables')" title="Đặt các bảng khối lượng lên bản vẽ"><span class="ic">📋</span>Bảng khối<br>lượng</button>
                     <button class="tool-btn" onclick="grBtn('section')" title="Mặt cắt san nền (tự nhiên / thiết kế)"><span class="ic">📈</span>Mặt cắt<br>san nền</button>
                     <button class="tool-btn" onclick="grBtn('csv')" title="Xuất CSV (mở bằng Excel)"><span class="ic">⬇</span>Xuất<br>CSV</button>
+                    <button class="tool-btn" id="tool-gr3d" onclick="grBtn('3d')" title="Bật/tắt khối đào (đỏ) / đắp (xanh lá) 3D theo từng ô"><span class="ic">🧊</span>Khối san<br>nền 3D</button>
+                    <button class="tool-btn" onclick="ifcOpenDialog()" title="Xuất IFC4 kèm thông tin từng ô (diện tích, chênh cao, khối lượng)"><span class="ic">🏗</span>Xuất<br>IFC</button>
                 </div>
                 <div class="group-label">Khối lượng</div>
             </div>
@@ -536,5 +538,6 @@
     <script src="js/29-ifc-export.js"></script>
     <script src="js/30-grading.js"></script>
     <script src="js/31-grading-ui.js"></script>
+    <script src="js/32-grading-3d.js"></script>
 </body>
 </html>

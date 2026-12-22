@@ -182,6 +182,14 @@ Tab **Cấp thoát nước** trên ribbon.
   (lưới vàng, tiêu đề đỏ, chữ trắng) theo tỉ lệ bản vẽ hiện tại, layer `SAN_NEN_BANG*`; Undo một lần. Cũng xuất **CSV** (mở bằng Excel, có BOM UTF-8).
 - **Mặt cắt san nền**: click các điểm của đường mặt cắt; bảng gồm cao độ tự nhiên, cao độ thiết kế, dốc dọc thiết kế (%), cự li lẻ, cự li cộng dồn, tên cọc (MC1.1, MC1.2…, đổi được tiền tố và khoảng cách cọc),
   tỉ lệ X/Y đổi được; đưa lên bản vẽ (layer `SAN_NEN_MC*`) hoặc xuất SVG. Hai hàng "Đường thẳng, đường cong" và "Bình đồ sơ lược" hiện là đường chỉ báo.
+- **Vòng tròn đào / đắp**: vòng **vàng** = ô đắp, vòng **đỏ** = ô đào (theo dấu khối lượng ròng của ô; ô lẫn đào-đắp lấy theo phần chiếm ưu thế). Màu được ghi cả vào DXF.
+- **Khối san nền 3D** (`js/32-grading-3d.js`): nút *Khối san nền 3D* (tab San nền) hoặc ô "Khối 3D" trong bảng quản lý. Mỗi ô cho khối **đắp** (xanh lá: mặt trên = cao độ thiết kế, mặt dưới = mặt đất tự nhiên) và khối **đào** (đỏ: mặt trên = mặt đất tự nhiên, mặt dưới = thiết kế),
+  nội suy song tuyến giữa 4 nút nên thể tích lưới khớp khối lượng tính (< 0,5%). Ô lẫn đào-đắp được tách theo dấu chênh cao; mỗi khối là lưới kín chuẩn.
+- **Xuất IFC kèm thông tin**: hộp thoại *Xuất IFC* có mục "Khối san nền". Mỗi khối là `IfcCivilElement` (ObjectType `Earthworks Fill` / `Earthworks Cut`, vật liệu "Đất đắp" / "Đất đào", màu xanh lá / đỏ) với Pset `CAD_Civil`
+  (khu, tên ô, hàng, cột, loại, diện tích, chênh cao trung bình, khối lượng, khối lượng × K, ô đủ/cắt biên, ô lẫn đào-đắp, cạnh ô, chênh cao 4 nút) và `BaseQuantities` (Area, Volume, AverageHeight).
+  Mỗi khu là một `IfcGroup` có Pset tổng hợp (số ô, tổng diện tích, diện tích/khối lượng đào, đắp, K, khối lượng đắp × K, bóc hữu cơ, chế độ cao độ thiết kế). Đã kiểm tra bằng `ifcopenshell` (0 lỗi lược đồ; tổng Qto khớp tính toán, thể tích hình học khớp Qto).
+- Kiểm thử: `tools/tests/test_grading3d.js`.
+
 - Kiểm thử: `tools/tests/test_grading_numerics.js` (so với tích phân số) và `tools/tests/test_grading.js` (vẽ biên → bảng → CSV → mặt cắt → DXF).
 
 ## Giấy phép
