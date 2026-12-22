@@ -163,7 +163,7 @@ function grRenderManager() {
         <label title="Khối đào / đắp 3D theo từng ô"><input type="checkbox" data-act="gr3d" ${gr3dOn ? 'checked' : ''}> Khối 3D</label>
         <button data-act="delzone">🗑 Xoá khu</button>
         <label style="margin-left:auto"><input type="checkbox" data-f="z.visible" ${z.visible ? 'checked' : ''}> Hiện trên bản vẽ</label>
-        <label><input type="checkbox" data-f="z.showLabels" ${z.showLabels ? 'checked' : ''}> Nhãn ô</label><label><input type="checkbox" data-f="z.showNodes" ${z.showNodes ? 'checked' : ''}> Nhãn nút</label>
+        <label><input type="checkbox" data-f="z.showLabels" ${z.showLabels ? 'checked' : ''}> Nhãn ô</label><label title="Ô nhỏ ven biên: đưa vòng ra ngoài biên để không đè lên vòng khác"><input type="checkbox" data-f="z.labelAuto" ${z.labelAuto !== false ? 'checked' : ''}> Tránh chồng</label><label><input type="checkbox" data-f="z.showNodes" ${z.showNodes ? 'checked' : ''}> Nhãn nút</label>
     </div>
     <div class="pn-warn" style="background:transparent;color:#aaa">Vòng <b style="color:#ffff00">vàng</b> = ô đắp · vòng <b style="color:#ff4444">đỏ</b> = ô đào (theo dấu khối lượng ròng) · trong vòng: diện tích (xanh lá) / chênh cao TB (trắng) / khối lượng (xanh lơ)</div>
     <div class="pn-params"><label>Tên ${grIn('z.name', esc(z.name), 110)}</label><label>Cạnh ô ${grIn('z.cellX', z.cellX, 40)} × ${grIn('z.cellY', z.cellY, 40)} m</label><label>Góc lưới ${grIn('z.theta', z.theta, 40)}°</label>
@@ -202,7 +202,7 @@ function grOnManagerChange(e) {
         const [, kind, key] = f.split(/[.:]/); const ov = z.overrides[key] || (z.overrides[key] = {});
         if (v === '' || num === null || isNaN(num)) delete ov[kind]; else ov[kind] = num;
         if (!Object.keys(ov).length) delete z.overrides[key];
-    } else if (f === 'z.visible' || f === 'z.showLabels' || f === 'z.showNodes') z[f.slice(2)] = v;
+    } else if (f === 'z.visible' || f === 'z.showLabels' || f === 'z.showNodes' || f === 'z.labelAuto') z[f.slice(2)] = v;
     else if (f === 'z.name') z.name = v || z.name;
     else if (f === 'z.rowStart') z.rowStart = (v || 'A').toUpperCase().slice(0, 1);
     else if (f === 'z.designMode' || f === 'z.natSurface' || f === 'z.finSurface') z[f.slice(2)] = v;

@@ -24,7 +24,7 @@ function grNewZone(boundary, o) {
         id: grIdCounter++, name: 'Khu ' + (gradingZones.length + 1), boundary: boundary.map(p => ({ x: p.x, y: p.y })),
         cellX: 10, cellY: 10, theta: 0, shiftU: 0, shiftV: 0,
         natSurface: '', designMode: 'flat', designZ: 0, planeZ0: 0, slopeX: 0, slopeY: 0, finSurface: '', baseGround: 0,
-        K: 1, organic: { t: 0.2, basis: 'all' }, rowStart: 'A', colStart: 1, overrides: {}, showNodes: true, showLabels: true, visible: true
+        K: 1, organic: { t: 0.2, basis: 'all' }, rowStart: 'A', colStart: 1, overrides: {}, showNodes: true, showLabels: true, labelAuto: true, visible: true
     }, o);
     gradingZones.push(z);
     return z;
@@ -181,6 +181,51 @@ function grCompute(z) {
 }
 
 // ------------------------------------------------------------------------------------------
+// 3b) Bố trí nhãn (vòng tròn) không chồng nhau
+// ------------------------------------------------------------------------------------------
+function grPointInPoly(x, y, poly) {
+    let c = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i], b = poly[j];
+        if ((a.y > y) !== (b.y > y) && x < (b.x - a.x) * (y - a.y) / (b.y - a.y) + a.x) c = !c;
+    }
+    return c;
+}
+/** Điểm gần nhất trên biên + hướng ra ngoài (n) và hướng tiếp tuyến (t). */
+function grNearestOnBoundary(poly, x, y) {
+    let best = null;
+    for (let i = 0; i < poly.length; i++) {
+        const a = poly[i], b = poly[(i + 1) % poly.length], dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1e-12;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (y - a.y) * dy) / L2)), qx = a.x + t * dx, qy = a.y + t * dy, d = Math.hypot(qx - x, qy - y);
+        if (!best || d < best.d) best = { d, x: qx, y: qy, ex: dx / Math.sqrt(L2), ey: dy / Math.sqrt(L2) };
+    }
+    let nx = best.x - x, ny = best.y - y; const L = Math.hypot(nx, ny);
+    if (L > 1e-6) { nx /= L; ny /= L; } else { nx = best.ey; ny = -best.ex; if (grPointInPoly(best.x + nx * 0.01, best.y + ny * 0.01, poly)) { nx = -nx; ny = -ny; } }
+    if (grPointInPoly(x, y, poly) === false && L > 1e-6) { nx = -nx; ny = -ny; } // tâm ô nằm ngoài biên: "ra ngoài" là đi xa biên
+    return { x: best.x, y: best.y, nx, ny, tx: -ny, ty: nx };
+}
+/**
+ * Vị trí vòng tròn của từng ô: ô lớn đặt tại trọng tâm; ô nhỏ ven biên mà vòng sẽ đè lên vòng khác thì được đưa RA NGOÀI biên
+ * (sát biên, trượt dọc biên khi cần) kèm đường dẫn nối về ô. Trả về Map(cell -> {x, y, leader}).
+ */
+function grLabelLayout(z, C, rr) {
+    const res = new Map(), placed = [], gap = rr * 0.14;
+    const free = (x, y) => placed.every(p => Math.hypot(p.x - x, p.y - y) >= p.r + rr + gap);
+    C.cells.slice().sort((a, b) => b.area - a.area).forEach(c => {
+        if (z.labelAuto === false || free(c.cx, c.cy)) { res.set(c, { x: c.cx, y: c.cy, leader: false }); placed.push({ x: c.cx, y: c.cy, r: rr }); return; }
+        const q = grNearestOnBoundary(z.boundary, c.cx, c.cy);
+        let best = null;
+        for (let k = 0; k < 10 && !best; k++) for (const m of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6, -6]) {
+            const d = rr * (1.2 + 0.6 * k), sft = m * rr * 1.05, x = q.x + q.nx * d + q.tx * sft, y = q.y + q.ny * d + q.ty * sft;
+            if (free(x, y) && !grPointInPoly(x, y, z.boundary)) { best = { x, y, leader: true }; break; }
+        }
+        if (!best) best = { x: c.cx, y: c.cy, leader: false };
+        res.set(c, best); placed.push({ x: best.x, y: best.y, r: rr });
+    });
+    return res;
+}
+
+// ------------------------------------------------------------------------------------------
 // 4) Đồ hoạ mặt bằng
 // ------------------------------------------------------------------------------------------
 function grRebuildGraphics() {
@@ -205,17 +250,24 @@ function grRebuildGraphics() {
         if (!z.showLabels || heavy) return;
         // nhãn ô: vòng tròn + 3 dòng (diện tích / chênh cao / khối lượng), tên ô phía trên
         const rr = Math.min(z.cellX, z.cellY) * 0.34, th = Math.min(h * 0.9, rr * 0.36), nth = th * 0.72;
+        const layout = grLabelLayout(z, C, rr);
         C.cells.forEach(c => {
-            const net = c.fillVol - c.cutVol, area = c.area, hm = area > 1e-9 ? net / area : 0;
+            const net = c.fillVol - c.cutVol, area = c.area, hm = area > 1e-9 ? net / area : 0, L = layout.get(c);
             if (rr < th * 1.5) return;
             const ringCol = net < 0 ? GR_COLORS.cut : GR_COLORS.circle;   // ô ĐÀO: vòng đỏ; ô ĐẮP: vòng vàng (ô lẫn đào-đắp theo dấu khối lượng ròng)
-            grGroup.add(pnLine(pnCircle(c.cx, c.cy, rr, 32), ringCol, true));
-            grGroup.add(pnLine([[c.cx - rr * 0.95, c.cy + rr * 0.34], [c.cx + rr * 0.95, c.cy + rr * 0.34]], ringCol));
-            grGroup.add(pnLine([[c.cx - rr * 0.95, c.cy - rr * 0.34], [c.cx + rr * 0.95, c.cy - rr * 0.34]], ringCol));
-            grGroup.add(pnLabel(c.area.toFixed(2), c.cx, c.cy + rr * 0.67, th, GR_COLORS.area, 0));
-            grGroup.add(pnLabel(hm.toFixed(2), c.cx, c.cy, th, GR_COLORS.h, 0));
-            grGroup.add(pnLabel(net.toFixed(2), c.cx, c.cy - rr * 0.67, th, GR_COLORS.vol, 0));
-            grGroup.add(pnLabel(c.name, c.cx, c.cy + rr + th * 0.9, th, GR_COLORS.name, 0));
+            const px = L.x, py = L.y;
+            if (L.leader) { // vòng đặt ngoài biên: chấm tại trọng tâm ô + đường dẫn tới mép vòng
+                const dx = px - c.cx, dy = py - c.cy, d = Math.hypot(dx, dy) || 1;
+                grGroup.add(pnLine(pnCircle(c.cx, c.cy, rr * 0.07, 12), ringCol, true));
+                grGroup.add(pnLine([[c.cx, c.cy], [px - dx / d * rr, py - dy / d * rr]], ringCol));
+            }
+            grGroup.add(pnLine(pnCircle(px, py, rr, 32), ringCol, true));
+            grGroup.add(pnLine([[px - rr * 0.95, py + rr * 0.34], [px + rr * 0.95, py + rr * 0.34]], ringCol));
+            grGroup.add(pnLine([[px - rr * 0.95, py - rr * 0.34], [px + rr * 0.95, py - rr * 0.34]], ringCol));
+            grGroup.add(pnLabel(c.area.toFixed(2), px, py + rr * 0.67, th, GR_COLORS.area, 0));
+            grGroup.add(pnLabel(hm.toFixed(2), px, py, th, GR_COLORS.h, 0));
+            grGroup.add(pnLabel(net.toFixed(2), px, py - rr * 0.67, th, GR_COLORS.vol, 0));
+            grGroup.add(pnLabel(c.name, px, py + rr + th * 0.9, th, GR_COLORS.name, 0));
         });
         // nhãn nút: cao độ thiết kế (đỏ) trên, tự nhiên (tím) dưới
         if (z.showNodes) C.nodes.forEach(n => {
