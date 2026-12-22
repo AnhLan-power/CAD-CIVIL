@@ -16,7 +16,7 @@ let gradingZones = [];
 let grGroup = null;
 let grIdCounter = 1;
 let grMgr = null;       // khu đang xem trong bảng quản lý
-const GR_COLORS = { grid: 0xdddddd, boundary: 0x00ff00, area: 0x33ff33, h: 0xffffff, vol: 0x00ffff, circle: 0xffff00, exist: 0xff33ff, design: 0xff5050, name: 0xffffff };
+const GR_COLORS = { grid: 0xdddddd, boundary: 0x00ff00, area: 0x33ff33, h: 0xffffff, vol: 0x00ffff, circle: 0xffff00, cut: 0xff2a2a, exist: 0xff33ff, design: 0xff5050, name: 0xffffff };
 
 function grNewZone(boundary, o) {
     o = o || {};
@@ -208,9 +208,10 @@ function grRebuildGraphics() {
         C.cells.forEach(c => {
             const net = c.fillVol - c.cutVol, area = c.area, hm = area > 1e-9 ? net / area : 0;
             if (rr < th * 1.5) return;
-            grGroup.add(pnLine(pnCircle(c.cx, c.cy, rr, 32), GR_COLORS.circle, true));
-            grGroup.add(pnLine([[c.cx - rr * 0.95, c.cy + rr * 0.34], [c.cx + rr * 0.95, c.cy + rr * 0.34]], GR_COLORS.circle));
-            grGroup.add(pnLine([[c.cx - rr * 0.95, c.cy - rr * 0.34], [c.cx + rr * 0.95, c.cy - rr * 0.34]], GR_COLORS.circle));
+            const ringCol = net < 0 ? GR_COLORS.cut : GR_COLORS.circle;   // ô ĐÀO: vòng đỏ; ô ĐẮP: vòng vàng (ô lẫn đào-đắp theo dấu khối lượng ròng)
+            grGroup.add(pnLine(pnCircle(c.cx, c.cy, rr, 32), ringCol, true));
+            grGroup.add(pnLine([[c.cx - rr * 0.95, c.cy + rr * 0.34], [c.cx + rr * 0.95, c.cy + rr * 0.34]], ringCol));
+            grGroup.add(pnLine([[c.cx - rr * 0.95, c.cy - rr * 0.34], [c.cx + rr * 0.95, c.cy - rr * 0.34]], ringCol));
             grGroup.add(pnLabel(c.area.toFixed(2), c.cx, c.cy + rr * 0.67, th, GR_COLORS.area, 0));
             grGroup.add(pnLabel(hm.toFixed(2), c.cx, c.cy, th, GR_COLORS.h, 0));
             grGroup.add(pnLabel(net.toFixed(2), c.cx, c.cy - rr * 0.67, th, GR_COLORS.vol, 0));
@@ -228,5 +229,6 @@ function grRebuildGraphics() {
 function grRefresh() {
     gradingZones.forEach(grCompute);
     grRebuildGraphics();
+    if (typeof gr3dRebuild === 'function') gr3dRebuild();
     if (typeof grRenderManager === 'function') grRenderManager();
 }

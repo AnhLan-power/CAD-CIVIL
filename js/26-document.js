@@ -31,7 +31,7 @@ function appResetDocument() {
     // mạng lưới cấp thoát nước
     pipeNets = []; pnSel = null; pnMgrNet = null;
     pnRefresh();
-    if (typeof gradingZones !== 'undefined') { gradingZones = []; grMgr = null; grRebuildGraphics(); }
+    if (typeof gradingZones !== 'undefined') { gradingZones = []; grMgr = null; grRebuildGraphics(); if (typeof gr3dRebuild === 'function') gr3dRebuild(); }
     ['pn-profile', 'pn-panel', 'gr-panel', 'gr-section'].forEach(id => { const el = document.getElementById(id); if (el) el.style.display = 'none'; });
     renderLayersPanel();
     if (typeof renderSurfacePanel === 'function') renderSurfacePanel();

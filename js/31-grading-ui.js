@@ -159,10 +159,13 @@ function grRenderManager() {
         <label>Khu <select id="gr-sel" class="pn-in">${gradingZones.map(q => `<option value="${q.id}"${q === z ? ' selected' : ''}>${esc(q.name)}</option>`).join('')}</select></label>
         <button data-act="recalc">↻ Tính lại</button><button data-act="tables" title="Đặt các bảng khối lượng lên bản vẽ">📋 Bảng lên bản vẽ</button>
         <button data-act="section" title="Vẽ mặt cắt san nền">📈 Mặt cắt</button><button data-act="csv" title="Xuất CSV (mở bằng Excel)">⬇ CSV</button>
+        <button data-act="ifc" title="Xuất IFC (khối đào/đắp từng ô kèm thông tin)">🏗 IFC</button>
+        <label title="Khối đào / đắp 3D theo từng ô"><input type="checkbox" data-act="gr3d" ${gr3dOn ? 'checked' : ''}> Khối 3D</label>
         <button data-act="delzone">🗑 Xoá khu</button>
         <label style="margin-left:auto"><input type="checkbox" data-f="z.visible" ${z.visible ? 'checked' : ''}> Hiện trên bản vẽ</label>
         <label><input type="checkbox" data-f="z.showLabels" ${z.showLabels ? 'checked' : ''}> Nhãn ô</label><label><input type="checkbox" data-f="z.showNodes" ${z.showNodes ? 'checked' : ''}> Nhãn nút</label>
     </div>
+    <div class="pn-warn" style="background:transparent;color:#aaa">Vòng <b style="color:#ffff00">vàng</b> = ô đắp · vòng <b style="color:#ff4444">đỏ</b> = ô đào (theo dấu khối lượng ròng) · trong vòng: diện tích (xanh lá) / chênh cao TB (trắng) / khối lượng (xanh lơ)</div>
     <div class="pn-params"><label>Tên ${grIn('z.name', esc(z.name), 110)}</label><label>Cạnh ô ${grIn('z.cellX', z.cellX, 40)} × ${grIn('z.cellY', z.cellY, 40)} m</label><label>Góc lưới ${grIn('z.theta', z.theta, 40)}°</label>
         <label>Dịch gốc U,V ${grIn('z.shiftU', z.shiftU, 40)} , ${grIn('z.shiftV', z.shiftV, 40)} m</label><label>Hàng đầu ${grIn('z.rowStart', z.rowStart, 28)} Cột đầu ${grIn('z.colStart', z.colStart, 32)}</label>
         <label>K ${grIn('z.K', z.K, 40)}</label><label>Hữu cơ dày ${grIn('z.organic.t', z.organic.t, 40)} m trên <select class="pn-in" data-f="z.organic.basis"><option value="all"${z.organic.basis === 'all' ? ' selected' : ''}>toàn bộ</option><option value="fill"${z.organic.basis === 'fill' ? ' selected' : ''}>diện tích đắp</option></select></label></div>
@@ -219,6 +222,8 @@ function grOnManagerClick(e) {
     else if (act === 'csv') grExportCsv(z);
     else if (act === 'tables') grOpenTablesDialog(z);
     else if (act === 'section') { setTool('gr-section'); }
+    else if (act === 'ifc') ifcOpenDialog();
+    else if (act === 'gr3d') gr3dToggle(e.target.checked);
     else { const tr = e.target.closest && e.target.closest('tr[data-cell]'); if (tr) { const c = z.calc.cells[+tr.dataset.cell]; if (c) pnZoomTo(c.cx, c.cy); } }
 }
 
@@ -412,5 +417,5 @@ function grBtn(what) {
     const z = grMgr || gradingZones[0];
     if (what === 'manager') { grOpenManager(z); return; }
     if (!z) { setCommandText('Command: Chưa có khu san nền — dùng "Vẽ biên khu" hoặc "Từ polyline đang chọn" trước.'); return; }
-    if (what === 'tables') grOpenTablesDialog(z); else if (what === 'csv') grExportCsv(z); else if (what === 'section') setTool('gr-section');
+    if (what === 'tables') grOpenTablesDialog(z); else if (what === 'csv') grExportCsv(z); else if (what === 'section') setTool('gr-section'); else if (what === '3d') gr3dToggle();
 }

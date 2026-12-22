@@ -40,9 +40,9 @@ class IfcFile {
 }
 
 function ifcBuild(opts) {
-    opts = Object.assign({ networks: true, corridors: true, natural: true, design: true, name: 'CAD Civil — Mô hình hạ tầng' }, opts || {});
+    opts = Object.assign({ networks: true, corridors: true, natural: true, design: true, grading: true, name: 'CAD Civil — Mô hình hạ tầng' }, opts || {});
     const F = new IfcFile(), add = b => F.add(b), off = expOffset();
-    const stats = { pipes: 0, manholes: 0, fittings: 0, civil: 0, terrain: 0, tris: 0 };
+    const stats = { pipes: 0, manholes: 0, fittings: 0, civil: 0, terrain: 0, tris: 0, earth: 0 };
 
     // ---- bối cảnh, đơn vị, dự án, công trường ----
     const pt = (x, y, z) => add(`IFCCARTESIANPOINT((${ifcF(x)},${ifcF(y)},${ifcF(z)}))`);
@@ -194,6 +194,43 @@ function ifcBuild(opts) {
         if (s.kind === 'design' && opts.design) { const el = tessellated(regGroups(s), 'IFCCIVILELEMENT', s.name, 'Mặt thiết kế', null); if (el) stats.civil++; }
     });
 
+    // ---- khối san nền: mỗi ô 1-2 khối kín (đắp / đào) kèm thông tin; mỗi khu là 1 IfcGroup ----
+    if (opts.grading && typeof gradingZones !== 'undefined' && typeof grSolids === 'function') gradingZones.forEach(z => {
+        const C = z.calc || grCompute(z), members = [], f2 = v => Math.round(v * 100) / 100;
+        const qto = (elem, q) => {
+            const ids = [];
+            if (q.area !== undefined) ids.push(add(`IFCQUANTITYAREA('Area',$,$,${ifcF(q.area)},$)`));
+            if (q.vol !== undefined) ids.push(add(`IFCQUANTITYVOLUME('Volume',$,$,${ifcF(q.vol)},$)`));
+            if (q.h !== undefined) ids.push(add(`IFCQUANTITYLENGTH('AverageHeight',$,$,${ifcF(q.h)},$)`));
+            if (!ids.length) return;
+            const eq = add(`IFCELEMENTQUANTITY('${ifcGuid()}',$,'BaseQuantities',$,$,(${ids.join(',')}))`);
+            add(`IFCRELDEFINESBYPROPERTIES('${ifcGuid()}',$,$,$,(${elem}),${eq})`);
+        };
+        grSolids(z).forEach(sd => {
+            const n = sd.pos.length / 3, pts = []; for (let i = 0; i < n; i++) pts.push(`(${ifcF(sd.pos[3 * i])},${ifcF(sd.pos[3 * i + 1])},${ifcF(sd.pos[3 * i + 2])})`);
+            const faces = []; for (let i = 0; i + 2 < sd.index.length; i += 3) faces.push(`(${sd.index[i] + 1},${sd.index[i + 1] + 1},${sd.index[i + 2] + 1})`);
+            const pl = add(`IFCCARTESIANPOINTLIST3D((${pts.join(',')}))`), fs = add(`IFCTRIANGULATEDFACESET(${pl},$,.T.,(${faces.join(',')}),$)`);
+            add(`IFCSTYLEDITEM(${fs},(${style(GR3D_COLOR[sd.kind])}),$)`);
+            const fillK = sd.kind === 'fill', c = sd.cell, kindName = fillK ? 'Đắp' : 'Đào';
+            const el = add(`IFCCIVILELEMENT('${ifcGuid()}',$,${ifcS('Ô ' + c.name + ' — ' + kindName + (sd.part ? ' (' + sd.part + ')' : ''))},${ifcS('Khối san nền ' + kindName.toLowerCase() + ' — ' + z.name)},${ifcS(fillK ? 'Earthworks Fill' : 'Earthworks Cut')},${sitePl},${productShape([fs], 'Tessellation')},$)`);
+            pset(el, { 'Khu san nền': z.name, 'Tên ô': c.name, 'Hàng': c.rowName, 'Cột': c.col, 'Loại': kindName, 'Diện tích (m2)': f2(sd.area), 'Chênh cao trung bình (m)': f2(sd.h),
+                'Khối lượng (m3)': f2(sd.vol), 'Khối lượng × K (m3)': fillK ? f2(sd.vol * (z.K || 1)) : undefined, 'Hệ số đầm nén K': fillK ? (z.K || 1) : undefined,
+                'Ô': c.full ? 'Đủ ô' : 'Cắt theo biên', 'Ô lẫn đào-đắp': c.mixed ? 'Có' : 'Không', 'Cạnh ô X (m)': z.cellX, 'Cạnh ô Y (m)': z.cellY,
+                'Chênh cao tại 4 nút (m)': c.corners.map(f2).join(' / ') });
+            qto(el, { area: sd.area, vol: sd.vol, h: sd.h });
+            material(el, fillK ? 'Đất đắp' : 'Đất đào');
+            members.push(el); elements.push(el); stats.earth++;
+        });
+        if (members.length) {
+            const T = C.total, grp = add(`IFCGROUP('${ifcGuid()}',$,${ifcS(z.name)},${ifcS('Khu san nền theo lưới ô vuông')},${ifcS('Khu san nền')})`);
+            add(`IFCRELASSIGNSTOGROUP('${ifcGuid()}',$,$,$,(${members.join(',')}),$,${grp})`);
+            pset(grp, { 'Số ô': C.cells.length, 'Cạnh ô X (m)': z.cellX, 'Cạnh ô Y (m)': z.cellY, 'Góc xoay lưới (độ)': z.theta,
+                'Tổng diện tích (m2)': f2(T.area), 'Diện tích đào (m2)': f2(T.cutArea), 'Diện tích đắp (m2)': f2(T.fillArea), 'Khối lượng đào (m3)': f2(T.cutVol), 'Khối lượng đắp (m3)': f2(T.fillVol),
+                'Hệ số đầm nén K': z.K || 1, 'Khối lượng đắp × K (m3)': f2(C.fillVolK), 'Bóc hữu cơ dày (m)': z.organic.t, 'Bóc hữu cơ diện tích (m2)': f2(C.organic.area), 'Bóc hữu cơ khối lượng (m3)': f2(C.organic.vol),
+                'Chế độ cao độ thiết kế': { flat: 'Mặt phẳng', plane: 'Mặt nghiêng', surface: 'Surface thiết kế' }[z.designMode] });
+        }
+    });
+
     // ---- gán vào công trường, vật liệu ----
     if (elements.length) add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${ifcGuid()}',$,$,$,(${elements.join(',')}),${site})`);
     matUsers.forEach((els, name) => add(`IFCRELASSOCIATESMATERIAL('${ifcGuid()}',$,$,$,(${els.join(',')}),${matCache.get(name)})`));
@@ -209,6 +246,7 @@ function ifcBuild(opts) {
 function ifcOpenDialog() {
     let el = document.getElementById('ifc-dialog'); if (el) el.remove();
     const hasNet = typeof pipeNets !== 'undefined' && pipeNets.length > 0, hasCor = Array.from(entities.values()).some(e => e.type === 'CORRIDOR' || e.type === 'INTERSECTION');
+    const hasGr = typeof gradingZones !== 'undefined' && gradingZones.length > 0;
     const nat = typeof surfaceRegistry !== 'undefined' && surfaceRegistry.some(s => s.kind === 'natural'), des = typeof surfaceRegistry !== 'undefined' && surfaceRegistry.some(s => s.kind === 'design');
     el = document.createElement('div'); el.id = 'ifc-dialog'; el.className = 'pn-setup';
     el.innerHTML = `<div class="pn-setup-title">🏗 Xuất mô hình BIM (IFC4)</div>
@@ -218,7 +256,8 @@ function ifcOpenDialog() {
                 <label><input type="checkbox" id="ifc-net" ${hasNet ? 'checked' : 'disabled'}> Mạng lưới cấp thoát nước (ống, cống, hố ga, phụ kiện)</label><br>
                 <label><input type="checkbox" id="ifc-cor" ${hasCor ? 'checked' : 'disabled'}> Đường (Corridor, nút giao)</label><br>
                 <label><input type="checkbox" id="ifc-nat" ${nat ? 'checked' : 'disabled'}> Địa hình tự nhiên (Surface tự nhiên)</label><br>
-                <label><input type="checkbox" id="ifc-des" ${des ? 'checked' : 'disabled'}> Mặt thiết kế (Surface thiết kế)</label></div>
+                <label><input type="checkbox" id="ifc-des" ${des ? 'checked' : 'disabled'}> Mặt thiết kế (Surface thiết kế)</label><br>
+                <label><input type="checkbox" id="ifc-grd" ${hasGr ? 'checked' : 'disabled'}> Khối san nền (đào / đắp từng ô, kèm khối lượng)</label></div>
         </div>
         <div class="pn-setup-note">Cao độ THẬT (không phóng đại). Toạ độ trong IFC gần gốc, kèm IfcMapConversion để đưa về toạ độ bản vẽ gốc. Mỗi ống/cống/hố ga/phụ kiện có thuộc tính (DN, vật liệu, độ dốc, cao độ đáy/đỉnh…). Mở được bằng BIMvision, Solibri, Navisworks, Revit (Link IFC), FreeCAD…</div>
         <div class="pn-setup-btns"><button id="ifc-ok">🏗 Xuất IFC</button><button id="ifc-cancel">Huỷ</button></div>`;
@@ -229,10 +268,10 @@ function ifcOpenDialog() {
     g('ifc-ok').onclick = async () => {
         g('ifc-ok').disabled = true; await new Promise(r => setTimeout(r, 30));
         try {
-            const r = ifcBuild({ networks: g('ifc-net').checked, corridors: g('ifc-cor').checked, natural: g('ifc-nat').checked, design: g('ifc-des').checked });
+            const r = ifcBuild({ networks: g('ifc-net').checked, corridors: g('ifc-cor').checked, natural: g('ifc-nat').checked, design: g('ifc-des').checked, grading: g('ifc-grd').checked });
             expDownload(new TextEncoder().encode(r.text), (g('ifc-name').value || 'mo-hinh-ha-tang').replace(/[\\/:*?"<>|]+/g, '_') + '.ifc', 'application/x-step');
             const s = r.stats;
-            setCommandText(`Command: Đã xuất IFC4 — ${s.pipes} ống/cống, ${s.manholes} hố ga, ${s.fittings} phụ kiện, ${s.civil} khối đường/mặt thiết kế, ${s.terrain} địa hình (${s.tris.toLocaleString()} tam giác).`);
+            setCommandText(`Command: Đã xuất IFC4 — ${s.pipes} ống/cống, ${s.manholes} hố ga, ${s.fittings} phụ kiện, ${s.civil} khối đường/mặt thiết kế, ${s.terrain} địa hình, ${s.earth} khối san nền (${s.tris.toLocaleString()} tam giác).`);
             el.remove();
         } catch (err) { console.error(err); g('ifc-ok').disabled = false; setCommandText('Command: Lỗi xuất IFC: ' + err.message); }
     };
