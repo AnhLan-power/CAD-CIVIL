@@ -29,6 +29,7 @@ function m3dNetParts(net) {
         });
     });
     net.nodes.forEach((n, i) => {
+        if (n.tied) return;   // hố ga / tê dùng chung đã có ở tuyến gốc
         const c = C.nodes[i], pa = net.nodes[Math.max(0, i - 1)], pb = net.nodes[Math.min(net.nodes.length - 1, i + 1)];
         const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
         const adj = net.pipes[Math.min(i, net.pipes.length - 1)] || { dn: P.dn };

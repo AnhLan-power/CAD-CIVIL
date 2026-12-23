@@ -45,6 +45,7 @@ function pnNewNet(kind, opts) {
         name: opts.name || (kind === 'drain' ? `Tuyến thoát nước ${idx}` : `Tuyến cấp nước ${idx}`),
         color: kind === 'drain' ? PN.drainColors[(idx - 1) % PN.drainColors.length] : null,
         nodes: [], pipes: [],
+        tieStart: null, tieEnd: null,            // đấu nối: { nodeId } = đầu/cuối tuyến trùng với hố ga (nút) của tuyến khác
         params: Object.assign({
             prefix: kind === 'drain' ? `GT${idx}.` : `T${idx}-`,
             dn: kind === 'drain' ? 225 : 110, slope: 0.5, material: kind === 'drain' ? 'BTCT' : 'HDPE',
@@ -52,7 +53,8 @@ function pnNewNet(kind, opts) {
             natSurface: '', finSurface: '',          // tên Surface tự nhiên / thiết kế gắn cho tuyến ('' = tự động / không dùng)
             mhW: 1.0, mhL: 1.0, mhShape: 'square',   // kích thước hố ga (m): rộng × dài (hoặc Ø = rộng nếu tròn)
             sump: 0,                                  // chiều sâu lắng cặn dưới đáy cống thấp nhất của hố ga (m)
-            wall: 0                                   // chiều dày thành ống (m) — cho mô hình 3D / IFC
+            wall: 0,                                  // chiều dày thành ống (m) — cho mô hình 3D / IFC
+            mhType: 'Loại 1', pipeKind: 'VH'          // loại hố ga / loại cống mặc định (cho bảng tổng hợp)
         }, opts.params || {})
     };
     pipeNets.push(net);
@@ -60,10 +62,10 @@ function pnNewNet(kind, opts) {
 }
 function pnNewNode(net, x, y, extra) {
     return Object.assign({ id: pnIdCounter++, name: '', x, y, kind: net.kind === 'drain' ? 'manhole' : 'node', fitting: null, label: '', dn2: null,
-        natural: null, finished: null, depth: null, invert: null, drop: 0, custom: false, off: null, sump: null, mhW: null, mhL: null }, extra || {});
+        natural: null, finished: null, depth: null, invert: null, drop: 0, custom: false, off: null, sump: null, mhW: null, mhL: null, type: null }, extra || {});
 }
 function pnNewPipe(net, src) {
-    return { dn: src ? src.dn : net.params.dn, slope: src ? src.slope : net.params.slope, material: src ? src.material : net.params.material, silt: src ? (src.silt || 0) : 0 };
+    return { dn: src ? src.dn : net.params.dn, slope: src ? src.slope : net.params.slope, material: src ? src.material : net.params.material, silt: src ? (src.silt || 0) : 0, kind: src ? (src.kind || net.params.pipeKind || 'VH') : (net.params.pipeKind || 'VH') };
 }
 /** Đặt lại tên theo thứ tự tuyến (trừ tên đã được người dùng tự đặt). */
 function pnRenumber(net) {
@@ -95,6 +97,7 @@ function pnDeleteNode(net, i) {
 }
 function pnDeleteNet(net) {
     pipeNets = pipeNets.filter(n => n !== net);
+    pipeNets.forEach(n => ['tieStart', 'tieEnd'].forEach(k => { if (n[k] && net.nodes.some(nd => nd.id === n[k].nodeId)) n[k] = null; }));
     if (pnSel && pnSel.net === net) pnSel = null;
 }
 
@@ -119,7 +122,8 @@ function pnSurfaceZ(x, y) {
 }
 const pnHyp = (a, b) => Math.hypot(b.x - a.x, b.y - a.y);
 /** Tính toàn bộ số liệu dẫn xuất của 1 tuyến -> net.calc. */
-function pnCompute(net) {
+function pnComputeNet(net, ctx) {
+    ctx = ctx || {};
     const P = net.params, nodes = net.nodes, pipes = net.pipes;
     const calc = { nodes: [], pipes: [], total: 0, warn: [] };
     let st = 0;
@@ -153,9 +157,18 @@ function pnCompute(net) {
         });
     };
     fill('nat', null); fill('fin', P.baseGround || 0);
+    // nút đấu nối (dùng chung với hố ga của tuyến khác): lấy cao độ tự nhiên / nền hoàn thiện của hố ga gốc
+    const mainCalcOf = nd => {
+        if (!nd.tied || !ctx.byNode) return null;
+        const m = ctx.byNode.get(nd.tieOf); if (!m || !m.net.calc) return null;
+        return m.net.calc.nodes[m.net.nodes.indexOf(m.node)] || null;
+    };
+    nodes.forEach((nd, i) => { const mc = mainCalcOf(nd); if (mc) { calc.nodes[i].nat = mc.nat; calc.nodes[i].fin = mc.fin; calc.nodes[i].missing = false; } });
     if (net.kind === 'drain') {
         let inv = (P.startInvert !== null && P.startInvert !== undefined && !isNaN(P.startInvert))
             ? P.startInvert : (nodes.length ? calc.nodes[0].fin - P.minCover - (pipes[0] ? pipes[0].dn / 1000 : 0.2) : 0);
+        const mc0 = nodes.length ? mainCalcOf(nodes[0]) : null;   // tuyến nhánh đi ra từ hố ga của tuyến khác: đáy cống đầu = đáy cống thấp nhất tại hố ga đó
+        if (mc0 && (P.startInvert === null || P.startInvert === undefined || isNaN(P.startInvert))) { const cand = [mc0.invIn, mc0.invOut].filter(v => v !== null && v !== undefined); if (cand.length) inv = Math.min(...cand); }
         pipes.forEach((p, i) => {
             const len = pnHyp(nodes[i], nodes[i + 1]), D = p.dn / 1000;
             const invA = inv, invB = inv - len * p.slope / 100;
@@ -170,7 +183,9 @@ function pnCompute(net) {
             c.invOut = i < pipes.length ? calc.pipes[i].invA : null; c.crownOut = i < pipes.length ? calc.pipes[i].crownA : null;
             c.top = c.fin;
             c.sump = n.sump !== null && n.sump !== undefined ? n.sump : (P.sump || 0);
-            c.bottom = Math.min(...[c.invIn, c.invOut].filter(v => v !== null)) - c.sump; // đáy ga = đáy cống thấp nhất − hố lắng cặn
+            const ex = (ctx.extra && ctx.extra.get(n.id)) || [];   // cống của tuyến khác đấu vào / đi ra từ hố ga này
+            c.extra = ex;
+            c.bottom = Math.min(...[c.invIn, c.invOut].filter(v => v !== null), ...ex.map(e => e.inv)) - c.sump; // đáy ga = đáy cống thấp nhất − hố lắng cặn
             c.height = c.top - c.bottom;
             c.mhW = n.mhW !== null && n.mhW !== undefined ? n.mhW : (P.mhW || 1);
             c.mhL = n.mhL !== null && n.mhL !== undefined ? n.mhL : (P.mhL || P.mhW || 1);
@@ -180,6 +195,7 @@ function pnCompute(net) {
             const c = calc.nodes[i];
             c.depth = n.depth !== null && n.depth !== undefined ? n.depth : P.depth;
             c.inv = n.invert !== null && n.invert !== undefined ? n.invert : c.fin - c.depth;
+            const mc = mainCalcOf(n); if (mc && mc.inv !== undefined) c.inv = mc.inv;   // nhánh: cùng cao độ tại điểm đấu nối
             c.depth = c.fin - c.inv;
         });
         pipes.forEach((p, i) => {
@@ -189,6 +205,54 @@ function pnCompute(net) {
     }
     net.calc = calc;
     return calc;
+}
+
+/** Tính toàn bộ mạng lưới: xử lý đấu nối giữa các tuyến (nút dùng chung), lặp vài lượt để lan truyền cao độ. */
+function pnComputeAll() {
+    const byNode = new Map();
+    pipeNets.forEach(n => n.nodes.forEach(nd => byNode.set(nd.id, { net: n, node: nd })));
+    // 1) kiểm tra / áp dụng đấu nối: nút đầu hoặc cuối trùng vị trí, tên và hố ga với nút của tuyến khác
+    pipeNets.forEach(n => {
+        const first = n.nodes[0], last = n.nodes[n.nodes.length - 1];
+        n.nodes.forEach(nd => { if (nd.tied && !((n.tieStart && nd === first) || (n.tieEnd && nd === last))) { nd.tied = false; nd.tieOf = null; nd.custom = false; } });
+        [['tieStart', first], ['tieEnd', last]].forEach(([key, nd]) => {
+            if (!nd) return;
+            const t = n[key], m = t ? byNode.get(t.nodeId) : null;
+            if (t && (!m || m.net === n || m.net.kind !== n.kind || m.node === nd)) n[key] = null;
+            if (n[key]) {
+                nd.x = m.node.x; nd.y = m.node.y; nd.name = m.node.name; nd.custom = true; nd.tied = true; nd.tieOf = t.nodeId;
+                if (n.kind === 'water' && m.node.kind === 'node') { m.node.kind = 'fitting'; m.node.fitting = 'tee'; }   // chỗ rẽ nhánh nước = tê
+            } else if (nd.tied) { nd.tied = false; nd.tieOf = null; nd.custom = false; }
+        });
+        pnRenumber(n);
+    });
+    // 2) tính, rồi gom cống đấu vào từng hố ga để lượt sau tính đáy ga; 3 lượt là đủ ổn định
+    const extra = new Map();
+    for (let pass = 0; pass < 3; pass++) {
+        pipeNets.forEach(n => pnComputeNet(n, { extra, byNode }));
+        extra.clear();
+        pipeNets.forEach(n => {
+            [['tieEnd', n.pipes.length - 1, 'invB'], ['tieStart', 0, 'invA']].forEach(([key, pi, f]) => {
+                if (!n[key] || !n.calc || !n.calc.pipes[pi] || n.kind !== 'drain') return;
+                const arr = extra.get(n[key].nodeId) || []; arr.push({ inv: n.calc.pipes[pi][f], dn: n.pipes[pi].dn, net: n }); extra.set(n[key].nodeId, arr);
+            });
+        });
+    }
+    pipeNets.forEach(n => pnComputeNet(n, { extra, byNode }));
+    // 3) nút đấu nối hiển thị đúng thông số của hố ga gốc (đỉnh, đáy, chiều cao, kích thước)
+    pipeNets.forEach(n => n.nodes.forEach((nd, i) => {
+        if (!nd.tied) return;
+        const m = byNode.get(nd.tieOf); if (!m || !m.net.calc) return;
+        const mc = m.net.calc.nodes[m.net.nodes.indexOf(m.node)], c = n.calc.nodes[i];
+        ['top', 'bottom', 'height', 'sump', 'mhW', 'mhL', 'extra'].forEach(k => { if (mc[k] !== undefined) c[k] = mc[k]; });
+        c.junction = { net: m.net, node: m.node };
+    }));
+}
+/** Tính 1 tuyến (kèm cả mạng lưới để đấu nối đúng). */
+function pnCompute(net) {
+    if (!pipeNets.includes(net)) return pnComputeNet(net, {});
+    pnComputeAll();
+    return net.calc;
 }
 
 // ------------------------------------------------------------------------------------------
@@ -258,6 +322,7 @@ function pnDrawDrain(net) {
     });
     // hố ga: ô vuông + X, chú thích tròn (tên) + cao độ đỉnh (đỏ) / đáy (xanh)
     nodes.forEach((n, i) => {
+        if (n.tied) return;   // nút đấu nối: hố ga được vẽ ở tuyến gốc
         const c = calc.nodes[i], sel = pnSel && pnSel.net === net && pnSel.type === 'node' && pnSel.index === i;
         const col = sel ? 0xffff00 : 0x3b8bff;
         // ký hiệu hố ga theo kích thước thật: vuông/chữ nhật (dài theo tuyến × rộng) hoặc tròn Ø, có dấu X
@@ -320,6 +385,7 @@ function pnDrawWater(net) {
         pnGroup.add(pnLabel(`D${p.dn}`, mx - Math.sin(ang) * h * 0.9, my + Math.cos(ang) * h * 0.9, h * 0.8, pnWaterColor(p.dn), pnReadable(ang)));
     });
     nodes.forEach((n, i) => {
+        if (n.tied) return;   // nút đấu nối: điểm rẽ được vẽ ở tuyến gốc
         const sel = pnSel && pnSel.net === net && pnSel.type === 'node' && pnSel.index === i;
         const pa = nodes[Math.max(0, i - 1)], pb = nodes[Math.min(nodes.length - 1, i + 1)];
         const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
