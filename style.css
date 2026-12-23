@@ -291,3 +291,13 @@
 #gr-panel .close-btn, #gr-section .close-btn { background: none; border: none; color: #aaa; cursor: pointer; font-size: 14px; }
 #gr-section .pn-prof-view { flex: 1; overflow: auto; background: #0d1117; }
 #gr-section .pn-prof-view svg { display: block; }
+
+/* ===== Bảng tổng hợp cống - hố ga ===== */
+#pn-summary { position: absolute; top: 110px; left: 260px; width: 960px; height: 600px; display: none; flex-direction: column; background: rgba(45,45,48,0.97); border: 1px solid var(--border-color); border-radius: 4px; z-index: 14; font-size: 12px; color: #ddd; }
+#pn-summary .close-btn { background: none; border: none; color: #aaa; cursor: pointer; font-size: 14px; }
+.pns-body { flex: 1; overflow: auto; padding: 8px; }
+.pns-table { border-collapse: collapse; background: #fff; color: #000; font: 12.5px Arial, sans-serif; margin: 0 auto; }
+.pns-table th, .pns-table td { border: 1px solid #444; padding: 3px 8px; text-align: center; }
+.pns-table th { font-weight: bold; }
+.pns-table .red { color: #d00000; }
+.pns-table .pns-route { text-align: left; font-weight: bold; }

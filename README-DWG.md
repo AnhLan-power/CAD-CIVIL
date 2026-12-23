@@ -183,6 +183,8 @@ Tab **Cấp thoát nước** trên ribbon.
 - **Mặt cắt san nền**: click các điểm của đường mặt cắt; bảng gồm cao độ tự nhiên, cao độ thiết kế, dốc dọc thiết kế (%), cự li lẻ, cự li cộng dồn, tên cọc (MC1.1, MC1.2…, đổi được tiền tố và khoảng cách cọc),
   tỉ lệ X/Y đổi được; đưa lên bản vẽ (layer `SAN_NEN_MC*`) hoặc xuất SVG. Hai hàng "Đường thẳng, đường cong" và "Bình đồ sơ lược" hiện là đường chỉ báo.
 - **Vòng tròn đào / đắp**: vòng **vàng** = ô đắp, vòng **đỏ** = ô đào (theo dấu khối lượng ròng của ô; ô lẫn đào-đắp lấy theo phần chiếm ưu thế). Màu được ghi cả vào DXF.
+- **Nhãn ô không chồng nhau**: ô lớn đặt vòng tại trọng tâm; ô nhỏ ven biên mà vòng sẽ đè lên vòng khác (thường ở biên xiên) được đưa **ra ngoài biên**, sát biên và trượt dọc biên khi cần, kèm một chấm tại trọng tâm ô và đường dẫn nối tới vòng.
+  Tắt/bật bằng ô "Tránh chồng" trong bảng quản lý (tắt = mọi vòng ở trọng tâm). Kiểm thử: `tools/tests/test_grading_labels.js` (hình bình hành xiên, đa giác lõm, tam giác: 0 cặp vòng chồng nhau).
 - **Khối san nền 3D** (`js/32-grading-3d.js`): nút *Khối san nền 3D* (tab San nền) hoặc ô "Khối 3D" trong bảng quản lý. Mỗi ô cho khối **đắp** (xanh lá: mặt trên = cao độ thiết kế, mặt dưới = mặt đất tự nhiên) và khối **đào** (đỏ: mặt trên = mặt đất tự nhiên, mặt dưới = thiết kế),
   nội suy song tuyến giữa 4 nút nên thể tích lưới khớp khối lượng tính (< 0,5%). Ô lẫn đào-đắp được tách theo dấu chênh cao; mỗi khối là lưới kín chuẩn.
 - **Xuất IFC kèm thông tin**: hộp thoại *Xuất IFC* có mục "Khối san nền". Mỗi khối là `IfcCivilElement` (ObjectType `Earthworks Fill` / `Earthworks Cut`, vật liệu "Đất đắp" / "Đất đào", màu xanh lá / đỏ) với Pset `CAD_Civil`
@@ -191,6 +193,18 @@ Tab **Cấp thoát nước** trên ribbon.
 - Kiểm thử: `tools/tests/test_grading3d.js`.
 
 - Kiểm thử: `tools/tests/test_grading_numerics.js` (so với tích phân số) và `tools/tests/test_grading.js` (vẽ biên → bảng → CSV → mặt cắt → DXF).
+
+## Đấu nối giữa các tuyến và bảng tổng hợp hố ga - cống (`js/21`, `js/22`, `js/33-pipe-summary.js`)
+
+- **Đấu nối tuyến**: cuối tuyến có thể **đấu nối vào** hố ga của tuyến khác (tuyến nhánh đổ vào tuyến chính), hoặc đầu tuyến **xuất phát từ** hố ga của tuyến khác. Có 2 cách:
+  vẽ tuyến mới rồi **click gần hố ga** (hoặc **click giữa một đoạn cống** — app tự chèn hố ga / tê vào tuyến kia khi bạn kết thúc tuyến), hoặc chọn trong bảng quản lý
+  (ô "Đầu tuyến xuất phát từ" / "Cuối tuyến đấu nối vào"). Nút đấu nối là **hố ga dùng chung**: cùng vị trí, cùng tên, chỉ vẽ một lần ở mặt bằng và 3D/IFC (đánh dấu ⇄ trong bảng).
+- **Tính toán**: đáy hố ga = đáy cống thấp nhất trong **tất cả** cống đi vào/đi ra hố ga đó (kể cả cống của tuyến nhánh) − hố lắng cặn; tuyến nhánh đi ra từ hố ga lấy đáy cống đầu = đáy cống thấp nhất tại hố ga đó
+  (có thể đặt tay "đáy đầu tuyến"). Tuyến nước: điểm rẽ nhánh tự thành phụ kiện tê. Xoá tuyến / bỏ đấu nối thì nút trở lại hố ga riêng. Đấu nối được lưu trong file JSON.
+- **Loại hố ga / Loại cống**: nhập theo từng hố ga / từng đoạn (mặc định theo tuyến), dùng cho bảng tổng hợp.
+- **Bảng tổng hợp** (nút *Bảng tổng hợp*): "THÔNG SỐ GIẾNG THU" (tên, loại, CĐ đỉnh, CĐ đáy (đỏ), KC lẻ) và "THÔNG SỐ CỐNG" (chiều dài cống thông thủy = KC lẻ − kích thước hố ga, đường kính, loại cống,
+  độ dốc âm theo chiều chảy, CĐ đáy cống), gom theo "TUYẾN SỐ n (TỪ … ĐẾN … ĐẤU NỐI VÀO …)"; hàng hố ga đấu nối chữ đỏ. Chọn gọi là "giếng thu" hoặc "hố ga", độ dốc dạng m/m hoặc %.
+  **Đặt lên bản vẽ** (đối tượng CAD, layer `THOAT_NUOC_BANG*`) hoặc **xuất CSV**. Kiểm thử: `tools/tests/test_pipe_ties.js` (số liệu theo bảng mẫu).
 
 ## Giấy phép
 
