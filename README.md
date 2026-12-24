@@ -1,4 +1,3 @@
-[README-DWG.md](https://github.com/user-attachments/files/35537456/README-DWG.md)
 # Mở file DWG trong app (không cần server)
 
 App đọc DWG **ngay trong trình duyệt**: Rust (thư viện `acadrust`) biên dịch ra WebAssembly,
@@ -127,6 +126,89 @@ Tab **Cấp thoát nước** trên ribbon.
   cấp nước 9 hàng (via hè, đáy ống, chiều sâu chôn, dốc dọc ô chéo, đường kính, khoảng cách lẻ/cộng dồn, tên cọc, góc quay).
   Chỉnh tỉ lệ X/Y, phóng to, nền trắng để in, xuất **SVG / PNG**.
 - Giới hạn hiện tại: mỗi tuyến là 1 đường (chưa phân nhánh); chưa tính thuỷ lực (lưu lượng, vận tốc); chưa xuất trắc dọc ra DXF/DWG.
+
+## Cập nhật thoát nước: Surface, hố ga, lắng cặn, trắc dọc lên bản vẽ
+
+- **Surface tự nhiên / thiết kế** (`js/24-surface-registry.js`): Surface tạo từ điểm cao độ được đăng ký là *Surface tự nhiên*.
+  Sau khi thiết kế Corridor, bấm **Tạo Surface thiết kế từ Corridor** trong bảng Surface (chọn sẵn Corridor nào thì chỉ dùng Corridor đó, không thì dùng tất cả):
+  mặt trên của Corridor (cao độ thật) thành *Surface thiết kế*. Trong hộp thiết lập tuyến và bảng quản lý, chọn **Surface tự nhiên** (cao độ tự nhiên) và
+  **Surface thiết kế** (nền hoàn thiện / đỉnh ga / via hè). Điểm nằm ngoài Surface thiết kế tự dùng tự nhiên + chênh lệch.
+  Nếu Corridor tạo từ phiên bản cũ, hãy Rebuild Corridor một lần để lưu mặt thiết kế.
+- **Kích thước hố ga**: rộng × dài (hoặc Ø nếu tròn), đặt chung cho tuyến và ghi đè riêng từng hố ga; ký hiệu trên mặt bằng và bề rộng hố ga trên trắc dọc theo kích thước thật.
+- **Lắng cặn**: *Hố lắng cặn* dưới đáy cống thấp nhất của hố ga (đáy ga = đáy cống − hố lắng cặn; chung cho tuyến, ghi đè từng hố ga) và *Lớp cặn* trong từng đoạn cống
+  (vẽ trên trắc dọc, có chú giải). Trắc dọc có thêm hàng "Chiều sâu lắng cặn".
+- **Đưa trắc dọc lên bản vẽ**: nút **📌 Đưa lên bản vẽ** (bảng trắc dọc hoặc bảng quản lý), click điểm góc trên-trái. Trắc dọc thành các đối tượng CAD thật (đường, đa tuyến, chữ có màu) trên
+  layer `TRAC_DOC`, `TRAC_DOC_NET_DUT`, `TRAC_DOC_CHU`, theo tỉ lệ bản vẽ hiện tại (chữ 2.5 mm giấy), chọn/dời/xoá được và Undo một lần.
+
+## Lưu / xuất DXF và DWG (`js/25-save-export.js`)
+
+- **Ctrl+S**, hoặc nút **Lưu DXF / Lưu DWG** ở tab Home → nhóm Files. Hộp thoại cho chọn nội dung: đối tượng đã vẽ/chuyển đổi, bản vẽ nhập (phần còn lại) + chữ,
+  mạng lưới cấp thoát nước (mặt bằng), Surface (3DFACE), Corridor (3DFACE).
+- **DXF** (AutoCAD 2013+, UTF-8): lưu layer (màu ACI + RGB, kiểu nét kèm định nghĩa, độ dày nét, khoá/đóng băng/tắt, in), LINE, LWPOLYLINE, CIRCLE, TEXT/MTEXT (có màu, góc quay), POINT,
+  Alignment (đa tuyến), 3DFACE, SOLID. Toạ độ trả về hệ toạ độ của bản vẽ gốc. File đã kiểm tra bằng thư viện `ezdxf` (không có lỗi cấu trúc) và mở lại được trong app.
+- **DWG** (thử nghiệm): ghi từ chính DXF bằng bộ ghi WebAssembly (`wasm/dwg_bridge.wasm`, chọn phiên bản 2000–2018+). Đã kiểm tra đọc lại đầy đủ đối tượng/layer/chữ,
+  **nhưng chưa kiểm tra bằng AutoCAD** — nếu AutoCAD báo lỗi hãy dùng DXF.
+- Giới hạn: cung/ellipse/spline nhập từ file được lưu dạng đa tuyến xấp xỉ; mặt tô HATCH chỉ lưu đường biên; màu RGB của **layer** khi lưu DWG bị đổi về màu ACI gần nhất
+  (DXF giữ nguyên; màu riêng của từng đối tượng vẫn giữ RGB cả ở DWG); độ trong suốt/mô tả layer chưa lưu ra file.
+
+## Cập nhật: DXF chuẩn AutoCAD, block & dimension, mở file mới, mô hình 3D và IFC
+
+- **DXF chuẩn AutoCAD (`js/27-dxf-template.js`, `js/25-save-export.js`)**: file DXF giờ dựa trên khung R2013 do `ezdxf` ghi (loại file AutoCAD mở bình thường): đủ HEADER, CLASSES, TABLES
+  (VPORT, LTYPE, LAYER, STYLE, VIEW, UCS, APPID, DIMSTYLE, BLOCK_RECORD), BLOCKS, OBJECTS có layout. Trước đây thiếu các phần này nên AutoCAD báo "cần Recover".
+  Khung được sinh bằng `tools/make_dxf_template.py`. Đã kiểm tra bằng `ezdxf` (0 lỗi) nhưng **chưa thử trực tiếp trong AutoCAD**; nếu vẫn báo lỗi, bấm Recover và gửi lại nội dung báo lỗi (hoặc file).
+- **Block và dimension**: bản vẽ nhập được lưu lại đúng đối tượng gốc — `INSERT` + định nghĩa `BLOCK` (kể cả block lồng, block xref), `DIMENSION` kèm block ẩn danh `*Dn`, `ARC`, `ELLIPSE`, `SPLINE`,
+  đa tuyến 3D... (không còn bị "rã" thành đường). Khối nào chứa đối tượng bạn đã chuyển thành đối tượng tự vẽ để sửa thì khối đó được rã, phần còn lại giữ nguyên.
+  Chữ font VNI được đổi sang Unicode khi lưu. Chưa lưu: giá trị thuộc tính `ATTRIB` của block, kiểu dimension riêng (dimension dùng style Standard nhưng hình vẫn đúng nhờ block), HATCH tô (chỉ lưu đường biên).
+- **Mở file = bản vẽ mới (`js/26-document.js`)**: mở DXF/DWG sẽ thay thế toàn bộ nội dung đang có (hỏi xác nhận nếu đã có đối tượng tự vẽ/Corridor/Surface/mạng lưới). Trước đây bản cũ còn nằm lại và lệch cạnh bản mới
+  (do gốc toạ độ cảnh đổi), gây hiện tượng "thêm một tuyến đường kế bên bị rã thành polyline". Corridor lưu ra DXF là khối 3DFACE (hình học, không phải Corridor chỉnh sửa được).
+- **Mô hình 3D mạng lưới (`js/28-model3d.js`)**: nút **Mô hình 3D** (tab Cấp thoát nước): cống/ống (hình trụ nghiêng theo độ dốc), hố ga (đáy ga → đỉnh ga, kích thước thật, hố lắng cặn), van/tê/co/trụ cứu hoả/đồng hồ, mối nối tại điểm gãy.
+  Cao độ bám theo Surface và các tuyến đường; ống nằm dưới mặt đất hiển thị xuyên qua Surface. Ô "Thành ống" (bảng quản lý) đặt chiều dày thành ống.
+- **Xuất IFC4 (`js/29-ifc-export.js`)**: nút **Xuất IFC** (Home → Files hoặc tab Cấp thoát nước): `IfcPipeSegment`, `IfcDistributionChamberElement` (MANHOLE), `IfcValve`, `IfcPipeFitting`, `IfcFireSuppressionTerminal`, `IfcFlowMeter`, mỗi tuyến là `IfcDistributionSystem`;
+  đường (Corridor, nút giao) là `IfcCivilElement` dạng lưới tam giác theo màu vật liệu với **cao độ thật**; địa hình `IfcGeographicElement` (TERRAIN); mặt thiết kế `IfcCivilElement`. Có thuộc tính (Pset `CAD_Civil`: DN, vật liệu, độ dốc, cao độ đáy/đỉnh,
+  hố lắng cặn…), vật liệu, màu và `IfcMapConversion` (toạ độ bản vẽ gốc). Đã kiểm tra bằng `ifcopenshell` (0 lỗi lược đồ IFC4, dựng được hình học mọi phần tử).
+- **Kiểm thử**: `tools/setup_test_env.sh` dựng môi trường, `tools/tests/` chứa bộ kiểm thử Playwright (`make_fixtures.py`, `test_regress.js`, `test_save.js`, `test_bim.js`).
+
+## San nền theo lưới ô vuông (`js/30-grading.js`, `js/31-grading-ui.js`)
+
+- **Tab "San nền"**: *Vẽ biên khu* (click các đỉnh, Enter / chuột phải / double-click để đóng) hoặc *Từ polyline đang chọn* (polyline kín). Hộp thiết lập: tên khu, cạnh ô X × Y, góc xoay lưới,
+  Surface tự nhiên, cao độ thiết kế (**phẳng**, **nghiêng** theo dốc X/Y %, hoặc **theo Surface thiết kế**), hệ số đầm nén K, bề dày bóc hữu cơ (tính trên toàn bộ hoặc diện tích đắp).
+- **Tính toán**: cao độ tự nhiên và thiết kế tại các nút lưới; mỗi ô được **cắt theo biên dự án**; khối lượng = ∫(thiết kế − tự nhiên) trên phần ô nằm trong biên, nội suy song tuyến giữa 4 nút
+  (ô cùng dấu: V = F × h_tb chính xác; ô lẫn đào – đắp: tích phân số, tách riêng đào và đắp). Đã kiểm tra khớp với tích phân số độc lập (đa giác lõm, lưới xoay 20°, ô lẫn đào-đắp: sai lệch < 0,1%).
+  Nút nằm ngoài Surface được nội suy từ nút lân cận (có cảnh báo); mọi nút có thể sửa tay cao độ tự nhiên / thiết kế trong bảng quản lý.
+- **Mặt bằng**: lưới (đã cắt theo biên), biên dự án (nét đứt xanh), mỗi ô có vòng tròn ghi *diện tích / chênh cao / khối lượng*, tên ô ở trên (chữ cái hàng từ Nam lên Bắc + số cột từ Tây sang Đông, VD "E8"),
+  cao độ thiết kế (đỏ) và tự nhiên (tím) tại các nút. Ghi vào DXF trên layer `SAN_NEN`, `SAN_NEN_CHU`.
+- **Bảng quản lý**: tham số, tổng hợp, theo cột, theo ô (click một hàng để phóng tới ô), nút lưới.
+- **Bảng khối lượng lên bản vẽ** (nút *Bảng khối lượng*): "Khối lượng san nền Khu X" (theo ô, cột Đào/Đắp), "Bảng khối lượng tổng hợp" (theo cột), "Khối lượng bóc hữu cơ" — là đối tượng CAD thật
+  (lưới vàng, tiêu đề đỏ, chữ trắng) theo tỉ lệ bản vẽ hiện tại, layer `SAN_NEN_BANG*`; Undo một lần. Cũng xuất **CSV** (mở bằng Excel, có BOM UTF-8).
+- **Mặt cắt san nền**: click các điểm của đường mặt cắt; bảng gồm cao độ tự nhiên, cao độ thiết kế, dốc dọc thiết kế (%), cự li lẻ, cự li cộng dồn, tên cọc (MC1.1, MC1.2…, đổi được tiền tố và khoảng cách cọc),
+  tỉ lệ X/Y đổi được; đưa lên bản vẽ (layer `SAN_NEN_MC*`) hoặc xuất SVG. Hai hàng "Đường thẳng, đường cong" và "Bình đồ sơ lược" hiện là đường chỉ báo.
+- **Vòng tròn đào / đắp**: vòng **vàng** = ô đắp, vòng **đỏ** = ô đào (theo dấu khối lượng ròng của ô; ô lẫn đào-đắp lấy theo phần chiếm ưu thế). Màu được ghi cả vào DXF.
+- **Nhãn ô không chồng nhau**: ô lớn đặt vòng tại trọng tâm; ô nhỏ ven biên mà vòng sẽ đè lên vòng khác (thường ở biên xiên) được đưa **ra ngoài biên**, sát biên và trượt dọc biên khi cần, kèm một chấm tại trọng tâm ô và đường dẫn nối tới vòng.
+  Tắt/bật bằng ô "Tránh chồng" trong bảng quản lý (tắt = mọi vòng ở trọng tâm). Kiểm thử: `tools/tests/test_grading_labels.js` (hình bình hành xiên, đa giác lõm, tam giác: 0 cặp vòng chồng nhau).
+- **Khối san nền 3D** (`js/32-grading-3d.js`): nút *Khối san nền 3D* (tab San nền) hoặc ô "Khối 3D" trong bảng quản lý. Mỗi ô cho khối **đắp** (xanh lá: mặt trên = cao độ thiết kế, mặt dưới = mặt đất tự nhiên) và khối **đào** (đỏ: mặt trên = mặt đất tự nhiên, mặt dưới = thiết kế),
+  nội suy song tuyến giữa 4 nút nên thể tích lưới khớp khối lượng tính (< 0,5%). Ô lẫn đào-đắp được tách theo dấu chênh cao; mỗi khối là lưới kín chuẩn.
+- **Xuất IFC kèm thông tin**: hộp thoại *Xuất IFC* có mục "Khối san nền". Mỗi khối là `IfcCivilElement` (ObjectType `Earthworks Fill` / `Earthworks Cut`, vật liệu "Đất đắp" / "Đất đào", màu xanh lá / đỏ) với Pset `CAD_Civil`
+  (khu, tên ô, hàng, cột, loại, diện tích, chênh cao trung bình, khối lượng, khối lượng × K, ô đủ/cắt biên, ô lẫn đào-đắp, cạnh ô, chênh cao 4 nút) và `BaseQuantities` (Area, Volume, AverageHeight).
+  Mỗi khu là một `IfcGroup` có Pset tổng hợp (số ô, tổng diện tích, diện tích/khối lượng đào, đắp, K, khối lượng đắp × K, bóc hữu cơ, chế độ cao độ thiết kế). Đã kiểm tra bằng `ifcopenshell` (0 lỗi lược đồ; tổng Qto khớp tính toán, thể tích hình học khớp Qto).
+- Kiểm thử: `tools/tests/test_grading3d.js`.
+
+- Kiểm thử: `tools/tests/test_grading_numerics.js` (so với tích phân số) và `tools/tests/test_grading.js` (vẽ biên → bảng → CSV → mặt cắt → DXF).
+
+## Đấu nối giữa các tuyến và bảng tổng hợp hố ga - cống (`js/21`, `js/22`, `js/33-pipe-summary.js`)
+
+- **Đấu nối tuyến**: cuối tuyến có thể **đấu nối vào** hố ga của tuyến khác (tuyến nhánh đổ vào tuyến chính), hoặc đầu tuyến **xuất phát từ** hố ga của tuyến khác. Có 2 cách:
+  vẽ tuyến mới rồi **click gần hố ga** (hoặc **click giữa một đoạn cống** — app tự chèn hố ga / tê vào tuyến kia khi bạn kết thúc tuyến), hoặc chọn trong bảng quản lý
+  (ô "Đầu tuyến xuất phát từ" / "Cuối tuyến đấu nối vào"). Nút đấu nối là **hố ga dùng chung**: cùng vị trí, cùng tên, chỉ vẽ một lần ở mặt bằng và 3D/IFC (đánh dấu ⇄ trong bảng).
+- **Tính toán**: đáy hố ga = đáy cống thấp nhất trong **tất cả** cống đi vào/đi ra hố ga đó (kể cả cống của tuyến nhánh) − hố lắng cặn; tuyến nhánh đi ra từ hố ga lấy đáy cống đầu = đáy cống thấp nhất tại hố ga đó
+  (có thể đặt tay "đáy đầu tuyến"). Tuyến nước: điểm rẽ nhánh tự thành phụ kiện tê. Xoá tuyến / bỏ đấu nối thì nút trở lại hố ga riêng. Đấu nối được lưu trong file JSON.
+- **Loại hố ga / Loại cống**: nhập theo từng hố ga / từng đoạn (mặc định theo tuyến), dùng cho bảng tổng hợp.
+- **Chiều dày thành hố ga** (`mhT`, mặc định 0.15 m cho tuyến mới; tuyến cũ giữ 0): kích thước **Rộng × Dài** là **LÒNG** hố ga, kích thước **ngoài = lòng + 2 × thành** (đặt chung cho tuyến, ghi đè từng hố ga ở cột "Thành").
+  **Chiều dài cống** trong bảng tổng hợp = KC lẻ − (kích thước ngoài hố ga trước + sau) / 2 (VD lòng 0.4 + thành 0.15 → ngoài 0.7 → KC 20.00 ra 19.30). Mặt bằng vẽ cả đường ngoài và đường lòng; trắc dọc vẽ hố ga theo bề rộng ngoài;
+  3D: thân hố ga rỗng + bản đáy dày bằng thành; IFC: `IfcRectangleHollowProfileDef` / `IfcCircleHollowProfileDef` đùn từ mặt bản đáy lên đỉnh ga + bản đáy, Pset có chiều dày thành, kích thước lòng và ngoài.
+  Kiểm thử: `tools/tests/test_manhole_wall.js`.
+- **Bảng tổng hợp** (nút *Bảng tổng hợp*): "THÔNG SỐ GIẾNG THU" (tên, loại, CĐ đỉnh, CĐ đáy (đỏ), KC lẻ) và "THÔNG SỐ CỐNG" (chiều dài cống thông thủy = KC lẻ − kích thước hố ga, đường kính, loại cống,
+  độ dốc âm theo chiều chảy, CĐ đáy cống), gom theo "TUYẾN SỐ n (TỪ … ĐẾN … ĐẤU NỐI VÀO …)"; hàng hố ga đấu nối chữ đỏ. Chọn gọi là "giếng thu" hoặc "hố ga", độ dốc dạng m/m hoặc %.
+  **Đặt lên bản vẽ** (đối tượng CAD, layer `THOAT_NUOC_BANG*`) hoặc **xuất CSV**. Kiểm thử: `tools/tests/test_pipe_ties.js` (số liệu theo bảng mẫu).
 
 ## Giấy phép
 
