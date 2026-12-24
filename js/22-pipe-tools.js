@@ -340,7 +340,7 @@ function pnRenderManager() {
     <div class="pn-params"><label>Surface tự nhiên <select class="pn-in" data-f="net.natSurface">${pnSurfaceOptions('natural', P.natSurface)}</select></label>
         <label>Surface thiết kế <select class="pn-in" data-f="net.finSurface">${pnSurfaceOptions('design', P.finSurface)}</select></label>`;
     if (drain) h += `<label>Hố ga (lòng) rộng × dài <input class="pn-in" data-f="net.mhW" value="${P.mhW}" style="width:40px"> × <input class="pn-in" data-f="net.mhL" value="${P.mhL}" style="width:40px"> m</label>
-        <label title="Kích thước ngoài = lòng + 2 × thành; chiều dài cống trong bảng tổng hợp trừ kích thước ngoài">Thành <input class="pn-in" data-f="net.mhT" value="${P.mhT || 0}" style="width:40px"> m</label>
+        <label title="Kích thước ngoài = lòng + 2 × thành (thể hiện ở mặt bằng, 3D, IFC). Chiều dài cống trong bảng tổng hợp chỉ trừ kích thước LÒNG">Thành <input class="pn-in" data-f="net.mhT" value="${P.mhT || 0}" style="width:40px"> m</label>
         <label>Dạng <select class="pn-in" data-f="net.mhShape"><option value="square"${P.mhShape !== 'round' ? ' selected' : ''}>Vuông</option><option value="round"${P.mhShape === 'round' ? ' selected' : ''}>Tròn</option></select></label>
         <label>Hố lắng cặn <input class="pn-in" data-f="net.sump" value="${P.sump || 0}" style="width:44px"> m</label>`;
     if (drain) h += `<label>Loại hố ga mặc định <input class="pn-in" data-f="net.mhType" value="${esc(P.mhType || 'Loại 1')}" style="width:62px"></label><label>Loại cống mặc định <input class="pn-in" data-f="net.pipeKind" value="${esc(P.pipeKind || 'VH')}" style="width:44px"></label>`;

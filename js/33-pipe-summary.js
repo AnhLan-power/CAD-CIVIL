@@ -3,7 +3,7 @@
  *
  *  Mỗi tuyến một nhóm: "TUYẾN SỐ n (TỪ <đầu> ĐẾN <cuối> [ĐẤU NỐI VÀO <hố ga tuyến khác>])", các hàng là hố ga theo thứ tự dòng chảy:
  *   Thông số hố ga: tên, loại hố ga, CĐ đỉnh, CĐ đáy (đỏ), KC lẻ (khoảng cách tâm hố ga trước → sau);
- *   Thông số cống (đoạn cống đi vào hố ga đó; hàng đầu: đoạn cống đi ra): chiều dài cống (= KC lẻ − kích thước NGOÀI hố ga = lòng + 2 × thành), đường kính,
+ *   Thông số cống (đoạn cống đi vào hố ga đó; hàng đầu: đoạn cống đi ra): chiều dài cống (= KC lẻ − kích thước LÒNG hố ga; chiều dày thành vẫn thể hiện ở mặt bằng, 3D, IFC), đường kính,
  *   loại cống, độ dốc (âm = dốc xuống theo chiều chảy), CĐ đáy cống tại hố ga đó.
  *  Hàng đấu nối (hố ga dùng chung với tuyến khác) tên màu đỏ; CĐ đáy hố ga của hàng đấu nối lấy theo cao độ đáy cống đấu vào.
  *  Đặt lên bản vẽ thành đối tượng CAD (lưới vàng, tiêu đề đỏ) hoặc xuất CSV.
@@ -24,7 +24,8 @@ function pnSummaryModel(o) {
         for (let i = 0; i < N; i++) {
             const nd = net.nodes[i], c = C.nodes[i], pi = i === 0 ? 0 : i - 1, pipe = net.pipes[pi], cp = C.pipes[pi];
             const kc = i === 0 ? 0 : cp.len;
-            const len = i === 0 ? null : (o.subtractMh ? Math.max(0, cp.len - ((C.nodes[i - 1].mhLo || C.nodes[i - 1].mhL) + (c.mhLo || c.mhL)) / 2) : cp.len);
+            // chiều dài cống = KC lẻ − kích thước LÒNG hố ga (chiều dày thành chỉ để thể hiện, không trừ)
+            const len = i === 0 ? null : (o.subtractMh ? Math.max(0, cp.len - (C.nodes[i - 1].mhL + c.mhL) / 2) : cp.len);
             const inv = i === 0 ? cp.invA : cp.invB, junction = !!nd.tied;
             const slopePct = cp.len > 1e-9 ? (cp.invA - cp.invB) / cp.len * 100 : 0;
             rows.push({ name: nd.name, type: nd.type || P.mhType || 'Loại 1', top: c.top, bottom: junction ? inv : c.bottom, kc, len, dn: pipe.dn, kind: pipe.kind || P.pipeKind || 'VH', slope: -slopePct, inv, junction });
@@ -68,7 +69,7 @@ function pnOpenSummary() {
         el = document.createElement('div'); el.id = 'pn-summary';
         el.innerHTML = `<div class="panel-header"><span>📊 Bảng tổng hợp thông số hố ga và cống</span><button class="close-btn" id="pns-close">✕</button></div>
             <div class="pn-bar"><label>Gọi là <select id="pns-term" class="pn-in"><option value="GT">giếng thu (GT)</option><option value="HG">hố ga (HG)</option></select></label>
-                <label title="Chiều dài cống = KC lẻ − (kích thước NGOÀI hố ga trước + sau) / 2, kích thước ngoài = lòng + 2 × thành"><input type="checkbox" id="pns-sub" checked> Chiều dài cống trừ kích thước ngoài hố ga (lòng + thành)</label>
+                <label title="Chiều dài cống = KC lẻ − (kích thước LÒNG hố ga trước + sau) / 2. Chiều dày thành hố ga vẫn được thể hiện nhưng không trừ vào chiều dài cống"><input type="checkbox" id="pns-sub" checked> Chiều dài cống trừ kích thước lòng hố ga</label>
                 <label>Độ dốc <select id="pns-slope" class="pn-in"><option value="frac">m/m (-0.0050)</option><option value="pct">% (-0.50)</option></select></label>
                 <button id="pns-place">📌 Đặt lên bản vẽ</button><button id="pns-csv">⬇ CSV</button></div>
             <div class="pns-body" id="pns-body"></div>`;
