@@ -90,8 +90,9 @@ function ifcBuild(opts) {
         matUsers.get(name).push(elem);
     };
     const productShape = (items, repType) => add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${add(`IFCSHAPEREPRESENTATION(${body},'Body','${repType}',(${items.join(',')}))`)}))`);
-    const extrude = (profile, depth, rgb) => {
-        const s = add(`IFCEXTRUDEDAREASOLID(${profile},${add(`IFCAXIS2PLACEMENT3D(${origin},$,$)`)},${dZ},${ifcF(depth)})`);
+    const extrude = (profile, depth, rgb, z0) => {
+        const org = z0 ? pt(0, 0, z0) : origin;
+        const s = add(`IFCEXTRUDEDAREASOLID(${profile},${add(`IFCAXIS2PLACEMENT3D(${org},$,$)`)},${dZ},${ifcF(depth)})`);
         if (rgb !== undefined) add(`IFCSTYLEDITEM(${s},(${style(rgb)}),$)`);
         return s;
     };
@@ -117,11 +118,20 @@ function ifcBuild(opts) {
                     'Cao độ đáy đầu (m)': p.invA, 'Cao độ đáy cuối (m)': p.invB, 'Cao độ đỉnh đầu (m)': p.invA + p.dn / 1000, 'Cao độ đỉnh cuối (m)': p.invB + p.dn / 1000, 'Chiều dày thành (m)': p.wall, 'Lớp cặn (m)': p.silt });
                 material(e, p.material); members.push(e); elements.push(e); stats.pipes++;
             } else if (p.kind === 'manhole') {
-                const prof = p.round ? add(`IFCCIRCLEPROFILEDEF(.AREA.,$,$,${ifcF(p.W / 2)})`) : add(`IFCRECTANGLEPROFILEDEF(.AREA.,$,$,${ifcF(p.L)},${ifcF(p.W)})`);
-                const shape = productShape([extrude(prof, Math.max(0.05, p.zTop - p.zBottom), p.color)], 'SweptSolid');
+                const H = Math.max(0.05, p.zTop - p.zBottom), T = p.T || 0;
+                let shape;
+                if (T > 1e-9) {   // thân hố ga rỗng (profile rỗng, dày = thành) + bản đáy
+                    const slab = Math.min(T, H * 0.5);
+                    const outer = p.round ? add(`IFCCIRCLEPROFILEDEF(.AREA.,$,$,${ifcF(p.Wo / 2)})`) : add(`IFCRECTANGLEPROFILEDEF(.AREA.,$,$,${ifcF(p.Lo)},${ifcF(p.Wo)})`);
+                    const hollow = p.round ? add(`IFCCIRCLEHOLLOWPROFILEDEF(.AREA.,$,$,${ifcF(p.Wo / 2)},${ifcF(T)})`) : add(`IFCRECTANGLEHOLLOWPROFILEDEF(.AREA.,$,$,${ifcF(p.Lo)},${ifcF(p.Wo)},${ifcF(T)},$,$)`);
+                    shape = productShape([extrude(outer, slab, p.color), extrude(hollow, Math.max(0.01, H - slab), p.color, slab)], 'SweptSolid');
+                } else {
+                    const prof = p.round ? add(`IFCCIRCLEPROFILEDEF(.AREA.,$,$,${ifcF(p.W / 2)})`) : add(`IFCRECTANGLEPROFILEDEF(.AREA.,$,$,${ifcF(p.L)},${ifcF(p.W)})`);
+                    shape = productShape([extrude(prof, H, p.color)], 'SweptSolid');
+                }
                 const e = add(`IFCDISTRIBUTIONCHAMBERELEMENT('${ifcGuid()}',$,${ifcS(p.name)},${ifcS('Hố ga')},$,${place(p.x, p.y, p.zBottom, [0, 0, 1], [Math.cos(p.angle), Math.sin(p.angle), 0])},${shape},$,.MANHOLE.)`);
                 pset(e, { 'Tuyến': net.name, 'Cao độ đỉnh ga (m)': p.zTop, 'Cao độ đáy ga (m)': p.zBottom, 'Chiều cao ga (m)': p.zTop - p.zBottom, 'Hố lắng cặn (m)': p.sump,
-                    'Rộng (m)': p.W, 'Dài (m)': p.L, 'Dạng': p.round ? 'Tròn' : 'Vuông/chữ nhật', 'Đáy cống vào (m)': p.invIn === null ? undefined : p.invIn, 'Đáy cống ra (m)': p.invOut === null ? undefined : p.invOut });
+                    'Rộng lòng (m)': p.W, 'Dài lòng (m)': p.L, 'Chiều dày thành (m)': p.T || 0, 'Rộng ngoài (m)': p.Wo, 'Dài ngoài (m)': p.Lo, 'Dạng': p.round ? 'Tròn' : 'Vuông/chữ nhật', 'Đáy cống vào (m)': p.invIn === null ? undefined : p.invIn, 'Đáy cống ra (m)': p.invOut === null ? undefined : p.invOut });
                 material(e, 'BTCT'); members.push(e); elements.push(e); stats.manholes++;
             } else if (p.kind === 'fitting' || p.kind === 'joint') {
                 const joint = p.kind === 'joint';

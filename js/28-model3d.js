@@ -35,7 +35,7 @@ function m3dNetParts(net) {
         const adj = net.pipes[Math.min(i, net.pipes.length - 1)] || { dn: P.dn };
         const R = adj.dn / 2000 + wall;
         if (drain) {
-            parts.push({ kind: 'manhole', net, index: i, name: n.name, x: n.x, y: n.y, zBottom: c.bottom, zTop: c.top, W: c.mhW, L: c.mhL,
+            parts.push({ kind: 'manhole', net, index: i, name: n.name, x: n.x, y: n.y, zBottom: c.bottom, zTop: c.top, W: c.mhW, L: c.mhL, T: c.mhT || 0, Wo: c.mhWo || c.mhW, Lo: c.mhLo || c.mhL,
                 round: (P.mhShape || 'square') === 'round', angle: ang, fin: c.fin, color: M3D_COLOR.manhole, sump: c.sump,
                 invIn: c.invIn, invOut: c.invOut });
         } else if (n.kind === 'fitting' && n.fitting) {
@@ -74,11 +74,25 @@ function m3dMeshOf(part) {
         mesh.position.copy(A).add(B).multiplyScalar(0.5);
         mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
     } else if (part.kind === 'manhole') {
-        const h = part.zTop - part.zBottom, zTopD = elevationToDisplayZ(part.fin);
-        const geo = part.round ? new THREE.CylinderGeometry(part.W / 2, part.W / 2, h, 24).rotateX(Math.PI / 2) : new THREE.BoxGeometry(part.L, part.W, h);
-        mesh = new THREE.Mesh(geo, mat);
-        mesh.position.set(part.x, part.y, zTopD - h / 2);
-        mesh.rotation.z = part.angle;
+        const h = part.zTop - part.zBottom, zTopD = elevationToDisplayZ(part.fin), T = part.T || 0;
+        if (T > 1e-9) {   // hố ga có thành: thân rỗng (lòng + thành) trên bản đáy dày bằng thành
+            const slab = Math.min(T, h * 0.5), shape = new THREE.Shape(), hole = new THREE.Path();
+            if (part.round) { shape.absarc(0, 0, part.Wo / 2, 0, Math.PI * 2, false); hole.absarc(0, 0, part.W / 2, 0, Math.PI * 2, true); }
+            else {
+                const rect = (sh, l, w) => { sh.moveTo(-l / 2, -w / 2); sh.lineTo(l / 2, -w / 2); sh.lineTo(l / 2, w / 2); sh.lineTo(-l / 2, w / 2); sh.closePath(); };
+                rect(shape, part.Lo, part.Wo); rect(hole, part.L, part.W);
+            }
+            shape.holes.push(hole);
+            mesh = new THREE.Mesh(new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.01, h - slab), bevelEnabled: false, curveSegments: 24 }), mat);
+            mesh.position.set(part.x, part.y, zTopD - h + slab); mesh.rotation.z = part.angle;
+            const sl = new THREE.Mesh(part.round ? new THREE.CylinderGeometry(part.Wo / 2, part.Wo / 2, slab, 24).rotateX(Math.PI / 2) : new THREE.BoxGeometry(part.Lo, part.Wo, slab), mat);
+            sl.position.set(0, 0, -slab / 2); mesh.add(sl);
+        } else {
+            const geo = part.round ? new THREE.CylinderGeometry(part.W / 2, part.W / 2, h, 24).rotateX(Math.PI / 2) : new THREE.BoxGeometry(part.L, part.W, h);
+            mesh = new THREE.Mesh(geo, mat);
+            mesh.position.set(part.x, part.y, zTopD - h / 2);
+            mesh.rotation.z = part.angle;
+        }
     } else if (part.kind === 'fitting') {
         const base = m3dDispZ(part.z0, part.fin);
         const geo = part.shape === 'circle' ? new THREE.CylinderGeometry(part.r, part.r, part.h, 20).rotateX(Math.PI / 2) : new THREE.BoxGeometry(part.dx, part.dy, part.h);

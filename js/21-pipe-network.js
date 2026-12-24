@@ -54,7 +54,8 @@ function pnNewNet(kind, opts) {
             mhW: 1.0, mhL: 1.0, mhShape: 'square',   // kích thước hố ga (m): rộng × dài (hoặc Ø = rộng nếu tròn)
             sump: 0,                                  // chiều sâu lắng cặn dưới đáy cống thấp nhất của hố ga (m)
             wall: 0,                                  // chiều dày thành ống (m) — cho mô hình 3D / IFC
-            mhType: 'Loại 1', pipeKind: 'VH'          // loại hố ga / loại cống mặc định (cho bảng tổng hợp)
+            mhType: 'Loại 1', pipeKind: 'VH',         // loại hố ga / loại cống mặc định (cho bảng tổng hợp)
+            mhT: 0                                    // chiều dày thành hố ga (m); kích thước Rộng × Dài là LÒNG hố ga, kích thước ngoài = lòng + 2 × thành
         }, opts.params || {})
     };
     pipeNets.push(net);
@@ -62,7 +63,7 @@ function pnNewNet(kind, opts) {
 }
 function pnNewNode(net, x, y, extra) {
     return Object.assign({ id: pnIdCounter++, name: '', x, y, kind: net.kind === 'drain' ? 'manhole' : 'node', fitting: null, label: '', dn2: null,
-        natural: null, finished: null, depth: null, invert: null, drop: 0, custom: false, off: null, sump: null, mhW: null, mhL: null, type: null }, extra || {});
+        natural: null, finished: null, depth: null, invert: null, drop: 0, custom: false, off: null, sump: null, mhW: null, mhL: null, mhT: null, type: null }, extra || {});
 }
 function pnNewPipe(net, src) {
     return { dn: src ? src.dn : net.params.dn, slope: src ? src.slope : net.params.slope, material: src ? src.material : net.params.material, silt: src ? (src.silt || 0) : 0, kind: src ? (src.kind || net.params.pipeKind || 'VH') : (net.params.pipeKind || 'VH') };
@@ -189,6 +190,8 @@ function pnComputeNet(net, ctx) {
             c.height = c.top - c.bottom;
             c.mhW = n.mhW !== null && n.mhW !== undefined ? n.mhW : (P.mhW || 1);
             c.mhL = n.mhL !== null && n.mhL !== undefined ? n.mhL : (P.mhL || P.mhW || 1);
+            c.mhT = n.mhT !== null && n.mhT !== undefined ? n.mhT : (P.mhT || 0);   // chiều dày thành hố ga
+            c.mhWo = c.mhW + 2 * c.mhT; c.mhLo = c.mhL + 2 * c.mhT;                  // kích thước NGOÀI hố ga (lòng + 2 thành)
         });
     } else {
         nodes.forEach((n, i) => {
@@ -244,7 +247,7 @@ function pnComputeAll() {
         if (!nd.tied) return;
         const m = byNode.get(nd.tieOf); if (!m || !m.net.calc) return;
         const mc = m.net.calc.nodes[m.net.nodes.indexOf(m.node)], c = n.calc.nodes[i];
-        ['top', 'bottom', 'height', 'sump', 'mhW', 'mhL', 'extra'].forEach(k => { if (mc[k] !== undefined) c[k] = mc[k]; });
+        ['top', 'bottom', 'height', 'sump', 'mhW', 'mhL', 'mhT', 'mhWo', 'mhLo', 'extra'].forEach(k => { if (mc[k] !== undefined) c[k] = mc[k]; });
         c.junction = { net: m.net, node: m.node };
     }));
 }
@@ -329,22 +332,26 @@ function pnDrawDrain(net) {
         {
             const pa0 = nodes[Math.max(0, i - 1)], pb0 = nodes[Math.min(nodes.length - 1, i + 1)];
             const a0 = Math.atan2(pb0.y - pa0.y, pb0.x - pa0.x), u = [Math.cos(a0), Math.sin(a0)], nn = [-u[1], u[0]];
-            const L = c.mhL, Wd = c.mhW;
+            const L = c.mhLo, Wd = c.mhWo, Li = c.mhL, Wi = c.mhW, thick = c.mhT > 1e-9;   // vẽ kích thước NGOÀI; có thành thì vẽ thêm đường lòng (mảnh, nhạt)
+            const colIn = sel ? 0xffff00 : 0x6f9be0;
             if ((net.params.mhShape || 'square') === 'round') {
                 pnGroup.add(pnLine(pnCircle(n.x, n.y, Wd / 2, 32), col, true));
-                pnGroup.add(pnLine([[n.x - Wd / 2 * 0.7, n.y - Wd / 2 * 0.7], [n.x + Wd / 2 * 0.7, n.y + Wd / 2 * 0.7]], 0xff3333));
-                pnGroup.add(pnLine([[n.x - Wd / 2 * 0.7, n.y + Wd / 2 * 0.7], [n.x + Wd / 2 * 0.7, n.y - Wd / 2 * 0.7]], 0xff3333));
+                if (thick) pnGroup.add(pnLine(pnCircle(n.x, n.y, Wi / 2, 32), colIn, true));
+                pnGroup.add(pnLine([[n.x - Wi / 2 * 0.7, n.y - Wi / 2 * 0.7], [n.x + Wi / 2 * 0.7, n.y + Wi / 2 * 0.7]], 0xff3333));
+                pnGroup.add(pnLine([[n.x - Wi / 2 * 0.7, n.y + Wi / 2 * 0.7], [n.x + Wi / 2 * 0.7, n.y - Wi / 2 * 0.7]], 0xff3333));
             } else {
-                const P4 = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([q, r]) => [n.x + u[0] * q * L / 2 + nn[0] * r * Wd / 2, n.y + u[1] * q * L / 2 + nn[1] * r * Wd / 2]);
+                const rectPts = (l, w) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([q, r]) => [n.x + u[0] * q * l / 2 + nn[0] * r * w / 2, n.y + u[1] * q * l / 2 + nn[1] * r * w / 2]);
+                const P4 = rectPts(L, Wd), P4i = rectPts(Li, Wi);
                 pnGroup.add(pnLine(P4, col, true));
-                pnGroup.add(pnLine([P4[0], P4[2]], 0xff3333));
-                pnGroup.add(pnLine([P4[1], P4[3]], 0xff3333));
+                if (thick) pnGroup.add(pnLine(P4i, colIn, true));
+                pnGroup.add(pnLine([P4i[0], P4i[2]], 0xff3333));
+                pnGroup.add(pnLine([P4i[1], P4i[3]], 0xff3333));
             }
         }
         // hướng chú thích: vuông góc tuyến
         const pa = nodes[Math.max(0, i - 1)], pb = nodes[Math.min(nodes.length - 1, i + 1)];
         const ang = Math.atan2(pb.y - pa.y, pb.x - pa.x);
-        const dist = Math.max(rc * 2.6, Math.max(c.mhW, c.mhL) / 2 + rc * 1.6);
+        const dist = Math.max(rc * 2.6, Math.max(c.mhWo, c.mhLo) / 2 + rc * 1.6);
         const off = n.off || { dx: -Math.sin(ang) * dist, dy: Math.cos(ang) * dist };
         const cx = n.x + off.dx, cy = n.y + off.dy;
         pnGroup.add(pnLine([[n.x, n.y], [cx - off.dx / Math.hypot(off.dx, off.dy) * rc, cy - off.dy / Math.hypot(off.dx, off.dy) * rc]], 0x3b8bff));

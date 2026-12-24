@@ -90,7 +90,8 @@ function pnOpenSetup(kind) {
             <label>Surface tự nhiên</label><select id="pn-s-nat">${pnSurfaceOptions('natural', '')}</select>
             <label>Surface thiết kế (nền hoàn thiện)</label><select id="pn-s-fin">${pnSurfaceOptions('design', '')}</select>
             ${drain ? `
-            <label>Hố ga: rộng × dài (m)</label><span><input id="pn-s-mhw" type="number" step="0.1" value="1.0" style="width:70px"> × <input id="pn-s-mhl" type="number" step="0.1" value="1.0" style="width:70px"></span>
+            <label>Hố ga (LÒNG): rộng × dài (m)</label><span><input id="pn-s-mhw" type="number" step="0.1" value="1.0" style="width:70px"> × <input id="pn-s-mhl" type="number" step="0.1" value="1.0" style="width:70px"></span>
+            <label>Chiều dày thành hố ga (m)</label><input id="pn-s-mht" type="number" step="0.01" value="0.15">
             <label>Dạng hố ga</label><select id="pn-s-shape"><option value="square">Vuông / chữ nhật</option><option value="round">Tròn (Ø = rộng)</option></select>
             <label>Hố lắng cặn dưới đáy cống (m)</label><input id="pn-s-sump" type="number" step="0.05" value="0.3">` : ''}
         </div>
@@ -107,7 +108,7 @@ function pnOpenSetup(kind) {
         const params = { dn: parseInt(g('pn-s-dn').value, 10), baseGround: num('pn-s-base') || 0 };
         params.natSurface = g('pn-s-nat').value; params.finSurface = g('pn-s-fin').value;
         if (drain) Object.assign(params, { slope: num('pn-s-slope') || 0.5, minCover: num('pn-s-cover') || 0.7, startInvert: num('pn-s-start'), drop: num('pn-s-drop') || 0, finishOffset: num('pn-s-finoff') || 0,
-            mhW: num('pn-s-mhw') || 1, mhL: num('pn-s-mhl') || num('pn-s-mhw') || 1, mhShape: g('pn-s-shape').value, sump: num('pn-s-sump') || 0 });
+            mhW: num('pn-s-mhw') || 1, mhL: num('pn-s-mhl') || num('pn-s-mhw') || 1, mhT: isNaN(parseFloat(g('pn-s-mht').value)) ? 0.15 : Math.max(0, parseFloat(g('pn-s-mht').value)), mhShape: g('pn-s-shape').value, sump: num('pn-s-sump') || 0 });
         else Object.assign(params, { material: g('pn-s-mat').value || 'HDPE', depth: num('pn-s-depth') || 0.8 });
         if (!net) { net = pnNewNet(kind, { name: g('pn-s-name').value || undefined, params }); net.params.prefix = g('pn-s-prefix').value || net.params.prefix; }
         else Object.assign(net.params, { dn: params.dn, natSurface: params.natSurface, finSurface: params.finSurface });
@@ -338,7 +339,8 @@ function pnRenderManager() {
         <label>Nền mặc định <input class="pn-in" data-f="net.baseGround" value="${P.baseGround || 0}" style="width:48px"> m</label></div>
     <div class="pn-params"><label>Surface tự nhiên <select class="pn-in" data-f="net.natSurface">${pnSurfaceOptions('natural', P.natSurface)}</select></label>
         <label>Surface thiết kế <select class="pn-in" data-f="net.finSurface">${pnSurfaceOptions('design', P.finSurface)}</select></label>`;
-    if (drain) h += `<label>Hố ga rộng × dài <input class="pn-in" data-f="net.mhW" value="${P.mhW}" style="width:40px"> × <input class="pn-in" data-f="net.mhL" value="${P.mhL}" style="width:40px"> m</label>
+    if (drain) h += `<label>Hố ga (lòng) rộng × dài <input class="pn-in" data-f="net.mhW" value="${P.mhW}" style="width:40px"> × <input class="pn-in" data-f="net.mhL" value="${P.mhL}" style="width:40px"> m</label>
+        <label title="Kích thước ngoài = lòng + 2 × thành; chiều dài cống trong bảng tổng hợp trừ kích thước ngoài">Thành <input class="pn-in" data-f="net.mhT" value="${P.mhT || 0}" style="width:40px"> m</label>
         <label>Dạng <select class="pn-in" data-f="net.mhShape"><option value="square"${P.mhShape !== 'round' ? ' selected' : ''}>Vuông</option><option value="round"${P.mhShape === 'round' ? ' selected' : ''}>Tròn</option></select></label>
         <label>Hố lắng cặn <input class="pn-in" data-f="net.sump" value="${P.sump || 0}" style="width:44px"> m</label>`;
     if (drain) h += `<label>Loại hố ga mặc định <input class="pn-in" data-f="net.mhType" value="${esc(P.mhType || 'Loại 1')}" style="width:62px"></label><label>Loại cống mặc định <input class="pn-in" data-f="net.pipeKind" value="${esc(P.pipeKind || 'VH')}" style="width:44px"></label>`;
@@ -352,7 +354,7 @@ function pnRenderManager() {
 
     // ---- bảng node ----
     h += `<div class="pn-sec">${drain ? 'Hố ga' : 'Điểm / phụ kiện'}</div><div class="pn-wrap"><table class="pn-table"><tr><th>#</th><th>Tên</th><th>X</th><th>Y</th>`;
-    h += drain ? '<th>Tự nhiên</th><th>Nền hoàn thiện</th><th>Đỉnh ga</th><th>Đáy ga</th><th>Cao ga</th><th>Loại</th><th>Rộng</th><th>Dài</th><th>Lắng cặn</th><th>Độ sụt</th><th>Góc</th>'
+    h += drain ? '<th>Tự nhiên</th><th>Nền hoàn thiện</th><th>Đỉnh ga</th><th>Đáy ga</th><th>Cao ga</th><th>Loại</th><th>Rộng (lòng)</th><th>Dài (lòng)</th><th>Thành</th><th>Lắng cặn</th><th>Độ sụt</th><th>Góc</th>'
                : '<th>Phụ kiện</th><th>Nhãn</th><th>Via hè</th><th>Sâu chôn</th><th>Đáy ống</th><th>Cộng dồn</th><th>Góc</th>';
     h += '<th></th></tr>';
     net.nodes.forEach((n, i) => {
@@ -360,7 +362,7 @@ function pnRenderManager() {
         h += `<tr class="${sel ? 'sel' : ''}" data-row="node:${i}"><td title="${n.tied ? 'Nút đấu nối: dùng chung hố ga với tuyến khác' : ''}">${i + 1}${n.tied ? ' ⇄' : ''}</td><td>${pnInput('n.name', i, esc(n.name), '', 66)}</td><td>${n.x.toFixed(2)}</td><td>${n.y.toFixed(2)}</td>`;
         if (drain) h += `<td>${pnInput('n.natural', i, n.natural, c.nat === null ? '' : c.nat.toFixed(2))}</td><td>${pnInput('n.finished', i, n.finished, pnFmt(c.fin))}</td>
             <td class="ro">${pnFmt(c.top)}</td><td class="ro">${pnFmt(c.bottom)}</td><td class="ro">${pnFmt(c.height)}</td><td>${pnInput('n.type', i, esc(n.type), esc(P.mhType || 'Loại 1'), 56)}</td>
-            <td>${pnInput('n.mhW', i, n.mhW, c.mhW, 40)}</td><td>${pnInput('n.mhL', i, n.mhL, c.mhL, 40)}</td><td>${pnInput('n.sump', i, n.sump, pnFmt(c.sump), 44)}</td><td>${pnInput('n.drop', i, n.drop || 0, '', 44)}</td><td class="ro">${c.angle.toFixed(0)}°</td>`;
+            <td>${pnInput('n.mhW', i, n.mhW, c.mhW, 40)}</td><td>${pnInput('n.mhL', i, n.mhL, c.mhL, 40)}</td><td>${pnInput('n.mhT', i, n.mhT, c.mhT, 36)}</td><td>${pnInput('n.sump', i, n.sump, pnFmt(c.sump), 44)}</td><td>${pnInput('n.drop', i, n.drop || 0, '', 44)}</td><td class="ro">${c.angle.toFixed(0)}°</td>`;
         else h += `<td><select class="pn-in" data-f="n.fitting" data-i="${i}"><option value="">(điểm gãy)</option>${Object.keys(PN_FITTINGS).map(k => `<option value="${k}"${n.fitting === k ? ' selected' : ''}>${PN_FITTINGS[k].name}</option>`).join('')}</select></td>
             <td>${pnInput('n.label', i, esc(n.label), n.fitting ? PN_FITTINGS[n.fitting].label((net.pipes[Math.min(i, net.pipes.length - 1)] || {}).dn || P.dn, n.dn2 || (net.pipes[Math.min(i, net.pipes.length - 1)] || {}).dn || P.dn) : '', 150)}</td>
             <td>${pnInput('n.finished', i, n.finished, pnFmt(c.fin))}</td><td>${pnInput('n.depth', i, n.depth, c.depth.toFixed(2), 52)}</td><td class="ro">${pnFmt(c.inv)}</td><td class="ro">${c.station.toFixed(2)}</td><td class="ro">${c.angle.toFixed(0)}°</td>`;

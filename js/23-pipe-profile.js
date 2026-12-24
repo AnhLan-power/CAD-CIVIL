@@ -70,7 +70,7 @@ function pnProfilePrims(net, o) {
         if (natPts.length > 1) Pl(natPts, th.green, 1.5, '6 4');
         Pl(finPts, th.red, 1.8);
         // cống: 2 đường (đỉnh/đáy) + nền mờ + lớp cặn; hố ga rộng theo kích thước thật (tối thiểu 10 px)
-        const mhw = calc.nodes.map(c => Math.max(10, c.mhL * ppmX));
+        const mhw = calc.nodes.map(c => Math.max(10, (c.mhLo || c.mhL) * ppmX));
         let hasSilt = false;
         pipes.forEach((p, i) => {
             const c = calc.pipes[i], xa = xs[i] + mhw[i] / 2, xb = xs[i + 1] - mhw[i + 1] / 2;
