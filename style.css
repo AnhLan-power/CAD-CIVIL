@@ -301,3 +301,7 @@
 .pns-table th { font-weight: bold; }
 .pns-table .red { color: #d00000; }
 .pns-table .pns-route { text-align: left; font-weight: bold; }
+
+/* ===== Thống kê vật tư cấp nước ===== */
+#pn-boq { position: absolute; top: 110px; left: 270px; width: 960px; height: 620px; display: none; flex-direction: column; background: rgba(45,45,48,0.97); border: 1px solid var(--border-color); border-radius: 4px; z-index: 14; font-size: 12px; color: #ddd; }
+#pn-boq .close-btn { background: none; border: none; color: #aaa; cursor: pointer; font-size: 14px; }

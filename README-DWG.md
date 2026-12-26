@@ -202,9 +202,22 @@ Tab **Cấp thoát nước** trên ribbon.
 - **Tính toán**: đáy hố ga = đáy cống thấp nhất trong **tất cả** cống đi vào/đi ra hố ga đó (kể cả cống của tuyến nhánh) − hố lắng cặn; tuyến nhánh đi ra từ hố ga lấy đáy cống đầu = đáy cống thấp nhất tại hố ga đó
   (có thể đặt tay "đáy đầu tuyến"). Tuyến nước: điểm rẽ nhánh tự thành phụ kiện tê. Xoá tuyến / bỏ đấu nối thì nút trở lại hố ga riêng. Đấu nối được lưu trong file JSON.
 - **Loại hố ga / Loại cống**: nhập theo từng hố ga / từng đoạn (mặc định theo tuyến), dùng cho bảng tổng hợp.
+- **Chiều dày thành hố ga** (`mhT`, mặc định 0.15 m cho tuyến mới; tuyến cũ giữ 0): kích thước **Rộng × Dài** là **LÒNG** hố ga, kích thước **ngoài = lòng + 2 × thành** (đặt chung cho tuyến, ghi đè từng hố ga ở cột "Thành").
+  **Chiều dài cống** trong bảng tổng hợp = KC lẻ − (kích thước **lòng** hố ga trước + sau) / 2 (VD lòng 0.7: KC 20.00 ra 19.30); chiều dày thành **không** trừ vào chiều dài cống mà chỉ để thể hiện:
+  mặt bằng vẽ cả đường ngoài và đường lòng; trắc dọc vẽ hố ga theo bề rộng ngoài; 3D: thân hố ga rỗng + bản đáy dày bằng thành; IFC: `IfcRectangleHollowProfileDef` / `IfcCircleHollowProfileDef` đùn từ mặt bản đáy lên đỉnh ga + bản đáy,
+  Pset có chiều dày thành, kích thước lòng và ngoài. Kiểm thử: `tools/tests/test_manhole_wall.js`.
 - **Bảng tổng hợp** (nút *Bảng tổng hợp*): "THÔNG SỐ GIẾNG THU" (tên, loại, CĐ đỉnh, CĐ đáy (đỏ), KC lẻ) và "THÔNG SỐ CỐNG" (chiều dài cống thông thủy = KC lẻ − kích thước hố ga, đường kính, loại cống,
   độ dốc âm theo chiều chảy, CĐ đáy cống), gom theo "TUYẾN SỐ n (TỪ … ĐẾN … ĐẤU NỐI VÀO …)"; hàng hố ga đấu nối chữ đỏ. Chọn gọi là "giếng thu" hoặc "hố ga", độ dốc dạng m/m hoặc %.
   **Đặt lên bản vẽ** (đối tượng CAD, layer `THOAT_NUOC_BANG*`) hoặc **xuất CSV**. Kiểm thử: `tools/tests/test_pipe_ties.js` (số liệu theo bảng mẫu).
+
+## Thống kê khối lượng vật tư cấp nước (`js/34-water-boq.js`)
+
+- Nút **Thống kê vật tư** (tab Cấp thoát nước, hoặc trong bảng quản lý tuyến). Ba bảng:
+  **Đường ống** — gom theo vật liệu và DN: số đoạn, chiều dài mặt bằng, chiều dài thực (kể chênh cao đáy ống); **Phụ kiện** — gom theo loại, kích thước (DN hoặc DN×DN2) và vật liệu: số lượng và vị trí
+  (van, tê, côn thu, bịt, trụ cứu hoả, đồng hồ, van xả cặn/khí; **tê tại chỗ rẽ nhánh** tự có, kích thước nhánh theo ống nhánh; **co (cút) tại điểm gãy** quy về cấp góc gần nhất 11.25°/22.5°/30°/45°/60°/90°);
+  **Khối lượng đào – đắp rãnh ống** (tuỳ chọn, tham khảo) — theo từng DN: đào đất, cát đệm, ống chiếm chỗ, đắp lại; tham số: bề rộng thêm mỗi bên, bề dày cát đệm, mái dốc rãnh.
+- Gom **toàn mạng** hoặc **từng tuyến + tổng**. Vật liệu phụ kiện mặc định: van/tê/co/trụ cứu hoả/van xả = Gang, đồng hồ = Đồng, bịt và côn thu = vật liệu ống; sửa ở cột **Vật liệu PK**; cột **DN2** cho tê/côn thu trong bảng quản lý.
+- Đặt lên bản vẽ (đối tượng CAD, layer `CAP_NUOC_BANG*`) hoặc xuất **CSV** (Excel). Kiểm thử: `tools/tests/test_water_boq.js`.
 
 ## Giấy phép
 
