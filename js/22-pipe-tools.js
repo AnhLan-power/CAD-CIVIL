@@ -324,7 +324,7 @@ function pnRenderManager() {
     const dnList = drain ? DRAIN_DN : WATER_DN;
     let h = `<div class="pn-bar">
         <label>Tuyến <select id="pn-net-sel">${pipeNets.map(n => `<option value="${n.id}"${n === net ? ' selected' : ''}>${esc(n.name)} (${n.kind === 'drain' ? 'thoát nước' : 'cấp nước'})</option>`).join('')}</select></label>
-        <button data-act="profile">📈 Trắc dọc</button><button data-act="summary" title="Bảng tổng hợp thông số hố ga và cống theo tuyến">📊 Bảng tổng hợp</button><button data-act="place" title="Đặt trắc dọc lên bản vẽ như đối tượng CAD">📌 Đưa lên bản vẽ</button><button data-act="recalc" title="Bỏ cao độ nhập tay, lấy lại từ Surface">↻ Lấy cao độ từ Surface</button>
+        <button data-act="profile">📈 Trắc dọc</button><button data-act="summary" title="Bảng tổng hợp thông số hố ga và cống theo tuyến">📊 Bảng tổng hợp</button><button data-act="boq" title="Thống kê khối lượng vật tư cấp nước">📦 Thống kê vật tư</button><button data-act="place" title="Đặt trắc dọc lên bản vẽ như đối tượng CAD">📌 Đưa lên bản vẽ</button><button data-act="recalc" title="Bỏ cao độ nhập tay, lấy lại từ Surface">↻ Lấy cao độ từ Surface</button>
         <button data-act="delnet">🗑 Xoá tuyến</button>
         <label style="margin-left:auto">Tỉ lệ vẽ 1:<input class="pn-in" id="pn-scale" value="${PN.scale}" style="width:52px"></label>
         <button data-act="save">💾 Lưu .json</button><button data-act="load">📂 Mở .json</button><input type="file" id="pn-file" accept=".json" style="display:none">
@@ -355,7 +355,7 @@ function pnRenderManager() {
     // ---- bảng node ----
     h += `<div class="pn-sec">${drain ? 'Hố ga' : 'Điểm / phụ kiện'}</div><div class="pn-wrap"><table class="pn-table"><tr><th>#</th><th>Tên</th><th>X</th><th>Y</th>`;
     h += drain ? '<th>Tự nhiên</th><th>Nền hoàn thiện</th><th>Đỉnh ga</th><th>Đáy ga</th><th>Cao ga</th><th>Loại</th><th>Rộng (lòng)</th><th>Dài (lòng)</th><th>Thành</th><th>Lắng cặn</th><th>Độ sụt</th><th>Góc</th>'
-               : '<th>Phụ kiện</th><th>Nhãn</th><th>Via hè</th><th>Sâu chôn</th><th>Đáy ống</th><th>Cộng dồn</th><th>Góc</th>';
+               : '<th>Phụ kiện</th><th>Nhãn</th><th>DN2</th><th>Vật liệu PK</th><th>Via hè</th><th>Sâu chôn</th><th>Đáy ống</th><th>Cộng dồn</th><th>Góc</th>';
     h += '<th></th></tr>';
     net.nodes.forEach((n, i) => {
         const c = C.nodes[i], sel = pnSel && pnSel.net === net && pnSel.type === 'node' && pnSel.index === i;
@@ -365,6 +365,7 @@ function pnRenderManager() {
             <td>${pnInput('n.mhW', i, n.mhW, c.mhW, 40)}</td><td>${pnInput('n.mhL', i, n.mhL, c.mhL, 40)}</td><td>${pnInput('n.mhT', i, n.mhT, c.mhT, 36)}</td><td>${pnInput('n.sump', i, n.sump, pnFmt(c.sump), 44)}</td><td>${pnInput('n.drop', i, n.drop || 0, '', 44)}</td><td class="ro">${c.angle.toFixed(0)}°</td>`;
         else h += `<td><select class="pn-in" data-f="n.fitting" data-i="${i}"><option value="">(điểm gãy)</option>${Object.keys(PN_FITTINGS).map(k => `<option value="${k}"${n.fitting === k ? ' selected' : ''}>${PN_FITTINGS[k].name}</option>`).join('')}</select></td>
             <td>${pnInput('n.label', i, esc(n.label), n.fitting ? PN_FITTINGS[n.fitting].label((net.pipes[Math.min(i, net.pipes.length - 1)] || {}).dn || P.dn, n.dn2 || (net.pipes[Math.min(i, net.pipes.length - 1)] || {}).dn || P.dn) : '', 150)}</td>
+            <td>${pnInput('n.dn2', i, n.dn2, '', 38)}</td><td>${pnInput('n.fmat', i, esc(n.fmat), n.fitting ? wbqDefaultMaterial(n.fitting, (net.pipes[Math.min(i, net.pipes.length - 1)] || {}).material || P.material) : '', 66)}</td>
             <td>${pnInput('n.finished', i, n.finished, pnFmt(c.fin))}</td><td>${pnInput('n.depth', i, n.depth, c.depth.toFixed(2), 52)}</td><td class="ro">${pnFmt(c.inv)}</td><td class="ro">${c.station.toFixed(2)}</td><td class="ro">${c.angle.toFixed(0)}°</td>`;
         h += `<td class="pn-act"><span data-act="zoom" data-i="${i}" title="Phóng tới điểm">🔍</span><span data-act="delnode" data-i="${i}" title="Xoá điểm">🗑</span></td></tr>`;
     });
@@ -397,6 +398,7 @@ function pnOnManagerChange(e) {
     else if (f === 'net.natSurface' || f === 'net.finSurface' || f === 'net.mhShape' || f === 'net.mhType' || f === 'net.pipeKind') net.params[f.slice(4)] = v;
     else if (f === 'tie.start' || f === 'tie.end') { net[f === 'tie.start' ? 'tieStart' : 'tieEnd'] = v ? { nodeId: parseInt(v, 10) } : null; }
     else if (f === 'n.type') net.nodes[i].type = v || null;
+    else if (f === 'n.fmat') net.nodes[i].fmat = v || null;
     else if (f === 'p.kind') net.pipes[i].kind = v || net.params.pipeKind;
     else if (f === 'p.silt' && numOk) net.pipes[i].silt = num === null ? 0 : num;
     else if (f.indexOf('net.') === 0 && numOk) { const k = f.slice(4); net.params[k] = (k === 'startInvert') ? num : (num === null ? 0 : num); }
@@ -414,6 +416,7 @@ function pnOnManagerClick(e) {
     const net = pnMgrNet;
     if (act === 'profile') { if (typeof pnOpenProfile === 'function') pnOpenProfile(net); return; }
     if (act === 'summary') { pnOpenSummary(); return; }
+    if (act === 'boq') { pnOpenBoq(); return; }
     if (act === 'place') { pnStartPlaceProfile(net); return; }
     if (act === 'recalc') { net.nodes.forEach(n => { n.natural = null; n.finished = null; }); pnRefresh(); return; }
     if (act === 'delnet') { pnDeleteNet(net); pnMgrNet = pipeNets[0] || null; pnRefresh(); return; }
