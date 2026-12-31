@@ -219,6 +219,17 @@ Tab **Cấp thoát nước** trên ribbon.
 - Gom **toàn mạng** hoặc **từng tuyến + tổng**. Vật liệu phụ kiện mặc định: van/tê/co/trụ cứu hoả/van xả = Gang, đồng hồ = Đồng, bịt và côn thu = vật liệu ống; sửa ở cột **Vật liệu PK**; cột **DN2** cho tê/côn thu trong bảng quản lý.
 - Đặt lên bản vẽ (đối tượng CAD, layer `CAP_NUOC_BANG*`) hoặc xuất **CSV** (Excel). Kiểm thử: `tools/tests/test_water_boq.js`.
 
+## Mô hình 3D chi tiết phụ kiện cấp nước (`js/35-fitting-models.js`, `js/28-model3d.js`, `js/29-ifc-export.js`)
+
+- Phụ kiện dựng theo **kích thước ngoài đời thật tính từ DN**: mặt bích (đường kính ngoài ≈ 1.1·DN + 110 mm, dày ≈ 14 mm + 0.1·DN) kèm bu lông 4/8/12 con; **phụ kiện gang có bích, sơn xanh**; phụ kiện nhựa (HDPE, PVC) nối bằng măng sông.
+- **Co (cút)**: đoạn cong bán kính 1.2·D theo đúng góc gãy (90°, 45°, 22.5°…), bích hai đầu; gãy dưới 5° dùng măng sông. **Tê**: thân + nhánh theo đúng hướng ống nhánh, kích thước nhánh theo ống nhánh.
+  **Van cổng**: thân, nắp, bích nắp, cổ cần; đặt chôn thì có cần nối dài, ống bảo vệ, đầu vuông, vành và nắp hố van ngang mặt đất; đặt nông thì tay quay đỏ. **Đồng hồ nước**: thân và cổ, mặt số, kính, kim, ô số.
+  **Trụ cứu hoả nổi**: tê, ống đứng, bích chân, thân đỏ, họng Ø65 ×2 và Ø100 có nắp, nắp vòm, đầu vặn, bệ bê tông (cao ~0.75 m trên mặt đất). **Côn thu**, **bịt** (bích mù), **van xả cặn** (tê + van đứng + hố van), **van xả khí** (tê + van bi + van xả khí + hố van).
+- **Ống được cắt bớt đúng chỗ phụ kiện** (ống nhánh cắt bằng độ dài nhánh của tê); BOQ vẫn tính theo khoảng cách tâm. Mô hình tô bóng sẵn nên nhìn có khối mà không cần đèn.
+- Nút **Nhìn xuyên** (tab Cấp thoát nước): vẽ mạng lưới ở lượt thứ hai sau khi xoá độ sâu → thấy ống chôn dưới Surface mà các bộ phận vẫn che nhau đúng; tắt để Surface che ống chôn.
+- **IFC**: phụ kiện xuất dạng lưới tam giác nhiều màu (`IfcValve`, `IfcFlowMeter`, `IfcFireSuppressionTerminal`, `IfcPipeFitting`) đặt đúng vị trí và hướng, kèm thuộc tính (loại, DN, DN2, vật liệu, góc gãy); ống xuất đã cắt bớt, Pset có cả chiều dài tính (tâm–tâm) và chiều dài hình học.
+  Kiểm thử: `tools/tests/test_fittings.js`.
+
 ## Giấy phép
 
 Thư viện `acadrust` (https://github.com/hakanaktt/acadrust) dùng giấy phép **MPL-2.0**. File `.wasm` có chứa thư viện này;
