@@ -114,7 +114,7 @@ function ifcBuild(opts) {
                 const prof = p.wall > 0 ? add(`IFCCIRCLEHOLLOWPROFILEDEF(.AREA.,$,$,${ifcF(p.R)},${ifcF(p.wall)})`) : add(`IFCCIRCLEPROFILEDEF(.AREA.,$,$,${ifcF(p.R)})`);
                 const shape = productShape([extrude(prof, len, p.color)], 'SweptSolid');
                 const e = add(`IFCPIPESEGMENT('${ifcGuid()}',$,${ifcS(p.name)},${ifcS(drain ? 'Cống thoát nước' : 'Ống cấp nước')},$,${place(p.a[0], p.a[1], p.a[2], d, ref)},${shape},$,${drain ? '.CULVERT.' : '.RIGIDSEGMENT.'})`);
-                pset(e, { 'Tuyến': net.name, 'Loại mạng': drain ? 'Thoát nước' : 'Cấp nước', 'Đường kính danh định DN (mm)': p.dn, 'Vật liệu': p.material, 'Dài (m)': len, 'Độ dốc (%)': p.slope,
+                pset(e, { 'Tuyến': net.name, 'Loại mạng': drain ? 'Thoát nước' : 'Cấp nước', 'Đường kính danh định DN (mm)': p.dn, 'Vật liệu': p.material, 'Dài (m)': p.length, 'Dài hình học (m)': len, 'Độ dốc (%)': p.slope,
                     'Cao độ đáy đầu (m)': p.invA, 'Cao độ đáy cuối (m)': p.invB, 'Cao độ đỉnh đầu (m)': p.invA + p.dn / 1000, 'Cao độ đỉnh cuối (m)': p.invB + p.dn / 1000, 'Chiều dày thành (m)': p.wall, 'Lớp cặn (m)': p.silt });
                 material(e, p.material); members.push(e); elements.push(e); stats.pipes++;
             } else if (p.kind === 'manhole') {
@@ -133,22 +133,29 @@ function ifcBuild(opts) {
                 pset(e, { 'Tuyến': net.name, 'Cao độ đỉnh ga (m)': p.zTop, 'Cao độ đáy ga (m)': p.zBottom, 'Chiều cao ga (m)': p.zTop - p.zBottom, 'Hố lắng cặn (m)': p.sump,
                     'Rộng lòng (m)': p.W, 'Dài lòng (m)': p.L, 'Chiều dày thành (m)': p.T || 0, 'Rộng ngoài (m)': p.Wo, 'Dài ngoài (m)': p.Lo, 'Dạng': p.round ? 'Tròn' : 'Vuông/chữ nhật', 'Đáy cống vào (m)': p.invIn === null ? undefined : p.invIn, 'Đáy cống ra (m)': p.invOut === null ? undefined : p.invOut });
                 material(e, 'BTCT'); members.push(e); elements.push(e); stats.manholes++;
-            } else if (p.kind === 'fitting' || p.kind === 'joint') {
-                const joint = p.kind === 'joint';
-                const prof = (joint || p.shape === 'circle') ? add(`IFCCIRCLEPROFILEDEF(.AREA.,$,$,${ifcF(joint ? p.R * 1.02 : p.r)})`) : add(`IFCRECTANGLEPROFILEDEF(.AREA.,$,$,${ifcF(p.dx)},${ifcF(p.dy)})`);
-                const z0 = joint ? p.z - p.R : p.z0, h = joint ? p.R * 2 : p.h, ang = joint ? 0 : p.angle;
-                const shape = productShape([extrude(prof, Math.max(0.02, h), p.color)], 'SweptSolid');
-                const pl = place(p.x, p.y, z0, [0, 0, 1], [Math.cos(ang), Math.sin(ang), 0]);
-                const g = `'${ifcGuid()}',$,${ifcS(p.name)},${ifcS(joint ? 'Mối nối tại điểm gãy' : (p.label || ''))},$,${pl},${shape},$`;
+            } else if (p.kind === 'fitting') {
+                // phụ kiện: hình học chi tiết (thân, bích, bu lông, nắp, tay quay...) gộp theo màu thành các lưới tam giác; đặt theo vị trí + hướng ống
+                const items = [];
+                p.model.parts.forEach(q => {
+                    const n = q.pos.length / 3, pts = []; for (let k = 0; k < n; k++) pts.push(`(${ifcF(q.pos[3 * k])},${ifcF(q.pos[3 * k + 1])},${ifcF(q.pos[3 * k + 2])})`);
+                    const faces = []; for (let k = 0; k + 2 < q.index.length; k += 3) faces.push(`(${q.index[k] + 1},${q.index[k + 1] + 1},${q.index[k + 2] + 1})`);
+                    const fs = add(`IFCTRIANGULATEDFACESET(${add(`IFCCARTESIANPOINTLIST3D((${pts.join(',')}))`)},$,$,(${faces.join(',')}),$)`);
+                    add(`IFCSTYLEDITEM(${fs},(${style(q.color)}),$)`); items.push(fs); stats.tris += faces.length;
+                });
+                const shape = productShape(items, 'Tessellation');
+                const pl = place(p.x, p.y, p.zc, [0, 0, 1], [Math.cos(p.angle), Math.sin(p.angle), 0]);
+                const nm = p.bend ? 'Co tại điểm gãy' : PN_FITTINGS[p.type] ? PN_FITTINGS[p.type].name : (p.type === 'elbow' ? 'Co' : 'Măng sông');
+                const g = `'${ifcGuid()}',$,${ifcS(p.name)},${ifcS(p.label || nm)},$,${pl},${shape},$`;
                 let e;
-                if (joint) e = add(`IFCPIPEFITTING(${g},.BEND.)`);
-                else if (p.type === 'valve') e = add(`IFCVALVE(${g},.ISOLATING.)`);
+                if (p.type === 'valve') e = add(`IFCVALVE(${g},.ISOLATING.)`);
                 else if (p.type === 'wash') e = add(`IFCVALVE(${g},.FLUSHING.)`);
                 else if (p.type === 'air') e = add(`IFCVALVE(${g},.AIRRELEASE.)`);
                 else if (p.type === 'hydrant') e = add(`IFCFIRESUPPRESSIONTERMINAL(${g},.FIREHYDRANT.)`);
                 else if (p.type === 'meter') e = add(`IFCFLOWMETER(${g},.WATERMETER.)`);
-                else e = add(`IFCPIPEFITTING(${g},${{ tee: '.JUNCTION.', elbow: '.BEND.', reducer: '.TRANSITION.', cap: '.OBSTRUCTION.' }[p.type] || '.USERDEFINED.'})`);
-                pset(e, { 'Tuyến': net.name, 'Loại phụ kiện': joint ? 'Mối nối' : PN_FITTINGS[p.type].name, 'DN (mm)': p.dn, 'Ghi chú': p.label });
+                else e = add(`IFCPIPEFITTING(${g},${{ tee: '.JUNCTION.', elbow: '.BEND.', coupling: '.CONNECTOR.', reducer: '.TRANSITION.', cap: '.OBSTRUCTION.' }[p.type] || '.USERDEFINED.'})`);
+                const defl = p.defl ? Math.abs(p.defl) * 180 / Math.PI : undefined;
+                pset(e, { 'Tuyến': net.name, 'Loại phụ kiện': nm, 'DN (mm)': p.dn, 'DN nhánh / DN2 (mm)': p.dn2, 'Vật liệu': p.material, 'Góc gãy (độ)': defl === undefined ? undefined : Math.round(defl * 100) / 100, 'Ghi chú': p.label });
+                material(e, p.material);
                 members.push(e); elements.push(e); stats.fittings++;
             }
         });
